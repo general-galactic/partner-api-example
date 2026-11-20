@@ -1,0 +1,70 @@
+:root {
+    --bg: #f5f7fa;
+    --surface: #ffffff;
+    --text: #17212b;
+    --muted: #5d6b79;
+    --border: #dfe5eb;
+    --accent: #0b7a75;
+    --accent-contrast: #ffffff;
+    --success-bg: #e6f6ec;
+    --success: #1d6b3a;
+    --warning-bg: #fdf3dd;
+    --warning: #835400;
+    --error-bg: #fde8e8;
+    --error: #a02121;
+
+    color-scheme: light dark;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0f1419;
+        --surface: #182029;
+        --text: #e5ebf0;
+        --muted: #98a6b3;
+        --border: #2a3542;
+        --accent: #3cbdb6;
+        --accent-contrast: #062120;
+        --success-bg: #12301f;
+        --success: #8be0a9;
+        --warning-bg: #3a2c0e;
+        --warning: #f2c46b;
+        --error-bg: #3b1616;
+        --error: #f3a0a0;
+    }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+
+.page { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: flex; flex-direction: column; gap: 16px; }
+.header h1 { margin: 0; font-size: 26px; }
+.subtitle { margin: 4px 0 0; color: var(--muted); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.card h2 { margin: 0 0 8px; font-size: 18px; }
+.muted { color: var(--muted); }
+
+.connected { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); }
+
+.button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px;
+    border-radius: 8px; border: 1px solid transparent; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.button:disabled { opacity: 0.5; cursor: not-allowed; }
+.button-primary { background: var(--accent); color: var(--accent-contrast); }
+.button-secondary { background: transparent; color: var(--text); border-color: var(--border); }
+
+.banner { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.banner-success { background: var(--success-bg); color: var(--success); border-color: transparent; }
+.banner-warning { background: var(--warning-bg); color: var(--warning); border-color: transparent; }
+.banner-error { background: var(--error-bg); color: var(--error); border-color: transparent; }
+
+.calls { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.calls li { display: flex; flex-direction: column; }
+.calls code { font-size: 13px; }

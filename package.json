@@ -34,6 +34,7 @@
     "vue-tsc": "^3.3.14"
   },
   "allowScripts": {
-    "esbuild": true
+    "esbuild": true,
+    "fsevents": false
   }
 }

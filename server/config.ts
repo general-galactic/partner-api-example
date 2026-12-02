@@ -12,6 +12,13 @@ export type Config = {
     /** Your webhook signing keys (whsec_…). Empty until you set CRYSTAL_WEBHOOK_SECRET. */
     webhookSecrets: string[]
     database: DatabaseConfig
+    /** This server's public origin (PUBLIC_URL), for webhooks. Optional: a cloudflared quick tunnel is found without it. */
+    publicUrl?: string
+    /**
+     * Look for a cloudflared quick tunnel on this machine to find publicUrl (DETECT_TUNNEL). Only makes sense when
+     * running locally: on by default, off when NODE_ENV=production (npm start).
+     */
+    detectTunnel: boolean
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -31,11 +38,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         port: Number(env.PORT ?? 5191),
         webhookSecrets: parseWebhookSecrets(env.CRYSTAL_WEBHOOK_SECRET),
         database: databaseConfig(env, required),
+        publicUrl: env.PUBLIC_URL || undefined,
+        detectTunnel: booleanSetting(env, 'DETECT_TUNNEL', env.NODE_ENV !== 'production'),
     }
     if (missing.length > 0) {
         throw new Error(`Missing ${missing.join(', ')}. Copy .env.example to .env and fill it in.`)
     }
     return config
+}
+
+/** true/false (also 1/0, yes/no). Unset or blank: `fallback`. */
+function booleanSetting(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
+    const value = env[name]?.trim().toLowerCase()
+    if (value === undefined || value === '') return fallback
+    if (['true', '1', 'yes'].includes(value)) return true
+    if (['false', '0', 'no'].includes(value)) return false
+    throw new Error(`${name} must be true or false, not ${env[name]}`)
 }
 
 /** DATABASE: memory (the default), sqlite (SQLITE_FILE, default data/example.sqlite) or postgres (DATABASE_URL) */

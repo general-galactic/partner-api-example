@@ -6,6 +6,7 @@ import type { ConnectionStatus, WebhookStatus } from './api-types.js'
 import { CrystalApiError, CrystalClient } from './crystal.js'
 import { openDatabase } from './db/Database.js'
 import { poolRoutes } from './pools.js'
+import { findPublicUrl } from './publicUrl.js'
 import { CrystalCaller, handle, type CrystalConnection } from './session.js'
 import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
 
@@ -191,16 +192,22 @@ app.post(WEBHOOK_PATH, express.raw({ type: '*/*', limit: '1mb' }), (req, res) =>
 })
 
 /** The example's page shows recent webhooks. A real integration has nothing like this. */
-app.get('/api/webhooks', (_req, res) => {
+app.get('/api/webhooks', handle(async (_req, res) => {
+    const publicUrl = await findPublicUrl(config.publicUrl, config.detectTunnel)
     const status: WebhookStatus = {
         configured: webhooks.keyCount > 0,
         keyCount: webhooks.keyCount,
+        keyHints: webhooks.keyHints,
         path: WEBHOOK_PATH,
+        publicUrl: publicUrl?.url,
+        publicUrlSource: publicUrl?.source,
+        detectTunnel: config.detectTunnel,
+        port: config.port,
         testResponse: webhooks.testResponse,
         deliveries: webhooks.deliveries,
     }
     res.json(status)
-})
+}))
 
 /** Testing: choose how the webhook endpoint answers, to see how Crystal retries and pauses. */
 app.put('/api/webhooks/test-response', express.json(), (req, res) => {

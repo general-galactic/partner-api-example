@@ -44,8 +44,12 @@ export class WebhookReceiver {
      * `secrets`: your webhook signing keys, whsec_… Throws if one isn't a valid key.
      * `onEvent`: called once per verified, new event.
      */
+    /** The last 4 characters of each key, in order, to tell them apart without showing them */
+    readonly keyHints: string[]
+
     constructor(secrets: string[], private readonly onEvent: (event: CrystalWebhookEvent) => void, private readonly now: () => number = Date.now) {
         this.verifiers = secrets.map(secret => new Webhook(secret))
+        this.keyHints = secrets.map(secret => secret.slice(-4))
     }
 
     get keyCount(): number {

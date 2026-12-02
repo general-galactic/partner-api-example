@@ -145,3 +145,7 @@ pre.request { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; word-brea
 .tab.active { color: var(--text); border-bottom-color: var(--accent); }
 .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-contrast); font-size: 12px; text-align: center; }
 .tab-panel { display: flex; flex-direction: column; gap: 16px; }
+
+.webhook-url { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy-row code { padding: 6px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); word-break: break-all; }

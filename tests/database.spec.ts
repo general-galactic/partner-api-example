@@ -74,6 +74,21 @@ describe.each(configs)('$name database', ({ config }) => {
     })
 })
 
+describe('tunnel detection config', () => {
+    const base = { CRYSTAL_API_URL: 'x', CRYSTAL_CLIENT_ID: 'x', CRYSTAL_CLIENT_SECRET: 'x', APP_URL: 'x', SESSION_SECRET: 'x' }
+
+    it('is on by default, and off by default in production', () => {
+        expect(loadConfig(base).detectTunnel).toBe(true)
+        expect(loadConfig({ ...base, NODE_ENV: 'production' }).detectTunnel).toBe(false)
+    })
+
+    it('follows DETECT_TUNNEL either way, and rejects other values', () => {
+        expect(loadConfig({ ...base, DETECT_TUNNEL: 'false' }).detectTunnel).toBe(false)
+        expect(loadConfig({ ...base, NODE_ENV: 'production', DETECT_TUNNEL: 'true' }).detectTunnel).toBe(true)
+        expect(() => loadConfig({ ...base, DETECT_TUNNEL: 'maybe' })).toThrow('DETECT_TUNNEL must be true or false')
+    })
+})
+
 describe('database config', () => {
     const base = { CRYSTAL_API_URL: 'x', CRYSTAL_CLIENT_ID: 'x', CRYSTAL_CLIENT_SECRET: 'x', APP_URL: 'x', SESSION_SECRET: 'x' }
 

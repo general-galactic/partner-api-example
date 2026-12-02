@@ -144,6 +144,13 @@ describe('WebhookReceiver', () => {
     })
 })
 
+describe('WebhookReceiver key hints', () => {
+    it('shows only the last 4 characters of each key', () => {
+        const webhooks = new WebhookReceiver(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD'], () => {})
+        expect(webhooks.keyHints).toEqual(['LaSw', 'b7oD'])
+    })
+})
+
 describe('parseWebhookSecrets', () => {
     it('reads one key or several separated by spaces or commas', () => {
         expect(parseWebhookSecrets(undefined)).toEqual([])

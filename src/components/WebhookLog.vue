@@ -36,6 +36,14 @@ async function onTestResponse(event: Event) {
     await load()
 }
 
+const copied = ref(false)
+async function copyUrl() {
+    if (!status.value?.publicUrl) return
+    await navigator.clipboard.writeText(`${status.value.publicUrl}${status.value.path}`)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 2000)
+}
+
 function chip(delivery: WebhookDelivery): { text: string, kind: string } {
     if (!delivery.verified) return { text: `Rejected ${delivery.status}`, kind: 'chip-error' }
     if (delivery.duplicate) return { text: 'Duplicate', kind: 'chip-warning' }
@@ -55,12 +63,45 @@ onUnmounted(() => clearInterval(timer))
     <h2>Webhooks</h2>
     <p v-if="loadError" class="banner banner-error">{{ loadError }}</p>
     <template v-if="status">
-      <p class="muted">
-        Crystal sends events to <code>https://&lt;your public host&gt;{{ status.path }}</code>.
-        <template v-if="status.configured">
-          Verifying with {{ status.keyCount === 1 ? 'your key' : `${status.keyCount} keys` }}.
-        </template>
-        <strong v-else>Set CRYSTAL_WEBHOOK_SECRET in .env to accept them.</strong>
+      <div v-if="status.publicUrl" class="webhook-url">
+        <span class="muted">Your webhook URL. Give it to Crystal:</span>
+        <div class="copy-row">
+          <code>{{ status.publicUrl }}{{ status.path }}</code>
+          <button type="button" class="button button-secondary" @click="copyUrl">{{ copied ? 'Copied' : 'Copy' }}</button>
+        </div>
+        <span class="muted delivery-meta">
+          {{ status.publicUrlSource === 'env' ? 'From PUBLIC_URL in .env.' : `From the cloudflared quick tunnel running on this machine. Make sure it points at this server (--url http://localhost:${status.port}).` }}
+          Quick tunnel URLs change every time cloudflared starts: update Crystal when it does.
+        </span>
+      </div>
+      <div v-else-if="!status.detectTunnel" class="webhook-url">
+        <span>Crystal sends webhooks from the internet, so they need this server's public HTTPS URL.</span>
+        <span class="muted delivery-meta">
+          Set PUBLIC_URL in .env to this server's public origin (e.g. https://partner.example.com) to show the webhook
+          URL here.
+        </span>
+      </div>
+      <div v-else class="webhook-url">
+        <span>Crystal sends webhooks from the internet, so this server needs a public HTTPS URL. Start a tunnel:</span>
+        <div class="copy-row">
+          <code>cloudflared tunnel --url http://localhost:{{ status.port }}</code>
+        </div>
+        <span class="muted delivery-meta">
+          This card finds the tunnel's URL by itself once it's running.
+          No cloudflared? <code>brew install cloudflared</code>, or see
+          <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/" target="_blank" rel="noopener">Cloudflare's quick tunnels</a>.
+          Using another tunnel? Set PUBLIC_URL in .env. On a hosted server, set PUBLIC_URL and DETECT_TUNNEL=false.
+        </span>
+      </div>
+      <p v-if="status.configured" class="muted">
+        Each webhook's signature is checked with the signing key in CRYSTAL_WEBHOOK_SECRET
+        (<template v-for="(hint, index) in status.keyHints" :key="index"><template v-if="index > 0">, then </template><code>whsec_••••{{ hint }}</code></template>).
+        It should match the webhook secret Crystal shows for your app.
+        <template v-if="status.keyCount > 1">Either key verifies, so you can switch to a new one without failed checks.</template>
+      </p>
+      <p v-else class="banner banner-warning">
+        CRYSTAL_WEBHOOK_SECRET isn't set, so every webhook is rejected (503). Put your webhook secret from Crystal
+        (whsec_…) in .env, then restart the server.
       </p>
 
       <label class="field">

@@ -69,8 +69,17 @@ export type WebhookStatus = {
     /** Whether CRYSTAL_WEBHOOK_SECRET is set */
     configured: boolean
     keyCount: number
+    /** The last 4 characters of each key, like Crystal's admin shows them, to check they match. Never the whole key. */
+    keyHints: string[]
     /** Give Crystal your public HTTPS origin followed by this path */
     path: string
+    /** This server's public origin, from PUBLIC_URL or a running cloudflared quick tunnel. Missing if neither. */
+    publicUrl?: string
+    publicUrlSource?: 'env' | 'cloudflared'
+    /** Whether this server looks for a cloudflared quick tunnel (DETECT_TUNNEL) */
+    detectTunnel: boolean
+    /** This server's port, for the tunnel command */
+    port: number
     testResponse: WebhookTestResponse
     /** Newest first */
     deliveries: WebhookDelivery[]

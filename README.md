@@ -112,7 +112,7 @@ Crystal needs a public HTTPS URL, so put a tunnel in front of the example's serv
 cloudflared tunnel --url http://localhost:5191
 ```
 
-1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. Crystal gives you a signing key (`whsec_…`).
+1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Webhooks** tab shows it, with a Copy button: it finds a running cloudflared quick tunnel by itself (through cloudflared's local metrics on port 20241). For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
 2. Put the key in `.env` as `CRYSTAL_WEBHOOK_SECRET` and restart `npm run dev`. While you switch to a new key, list both, separated by a space.
 3. The **Webhooks** card on http://localhost:5190 shows each request: whether it verified, how many signatures it had, and its payload.
 

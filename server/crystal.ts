@@ -1,3 +1,4 @@
+import type { ApiExchange } from './api-types.js'
 import { redirectUri, type Config } from './config.js'
 
 /** Scopes this example asks for. Ask only for what your integration uses. */
@@ -54,6 +55,51 @@ export class CrystalClient {
             client_secret: this.config.clientSecret,
             code_verifier: codeVerifier,
         })
+    }
+
+    /**
+     * Gets a new access token and a new refresh token. Refresh tokens rotate: the old one stops working, so save the
+     * new one before using the new access token.
+     */
+    async refresh(refreshToken: string): Promise<TokenResponse> {
+        return this.post<TokenResponse>('/v1/oauth/token', {
+            grant_type: 'refresh_token',
+            refresh_token: refreshToken,
+            client_id: this.config.clientId,
+            client_secret: this.config.clientSecret,
+        })
+    }
+
+    /**
+     * Calls the Partner API with an access token, and returns the request and the response whatever the status, so the
+     * example's page can show both. A real integration would check the status and parse the body instead.
+     */
+    async call(method: string, path: string, accessToken: string, body?: Record<string, unknown>): Promise<ApiExchange> {
+        const url = `${this.config.crystalApiUrl}${path}`
+        const headers: Record<string, string> = {
+            Accept: 'application/json',
+            'Accept-Language': 'en-US',
+            Authorization: `Bearer ${accessToken}`,
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        }
+        const bodyText = body === undefined ? undefined : JSON.stringify(body)
+        const exchange: ApiExchange = {
+            request: { method, url, headers: { ...headers, Authorization: 'Bearer <access token>' }, body: bodyText },
+        }
+        const started = performance.now()
+        try {
+            const response = await fetch(url, { method, headers, body: bodyText })
+            exchange.response = {
+                status: response.status,
+                statusText: response.statusText,
+                headers: Object.fromEntries(response.headers),
+                body: await response.text(),
+                durationMs: Math.round(performance.now() - started),
+            }
+        } catch (e) {
+            exchange.error = e instanceof Error ? e.message : String(e)
+        }
+        return exchange
     }
 
     /** The linked Crystal account, e.g. to show "Connected to Joe's Pools". */

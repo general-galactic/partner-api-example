@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import type { ConnectionStatus } from '../server/api-types.js'
 import { connectUrl, disconnect, getStatus } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
+import LinkPoolFlow from './components/LinkPoolFlow.vue'
 import ResultBanner from './components/ResultBanner.vue'
 import WebhookLog from './components/WebhookLog.vue'
 
@@ -64,7 +65,9 @@ onMounted(load)
       </template>
     </section>
 
-    <ApiDemo :connected="status?.connected ?? false" />
+    <LinkPoolFlow :connected="status?.connected ?? false" />
+
+    <ApiDemo :connected="status?.connected ?? false" @disconnected="load" />
 
     <WebhookLog />
   </main>

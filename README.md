@@ -4,7 +4,6 @@ A small example partner app that links a [Crystal](https://crystalwatermonitor.c
 
 It's a Vue 3 app with a small Express server. The server matters: it holds your client secret, the PKCE verifier and state, and the tokens. None of them ever reach the browser.
 
-> The Partner API is still being built. Today the example covers linking up to the moment Crystal returns the authorization code. The token exchange and the API calls are written to the planned API, and turn on as Crystal ships them.
 
 ## How linking works
 
@@ -46,6 +45,16 @@ If you work on Crystal itself: with crystal-api checked out next to this repo, `
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | `vue-tsc` |
 | `npm run build` | Type check, then build the Vue app into `dist/` |
+
+## Calling the API
+
+There are two ways to try the API once an account is linked.
+
+**Link a pool** works the way an integration would. You start from one of your pools (your ID and name for it), then find the matching Crystal pool, either by searching by name or monitor ID or by scanning the monitor's QR code with your camera. Picking a pool maps it to yours with `PUT /v1/vessels/:publicVesselId/externalId`, which also turns on webhook events for it. The code is in [`src/components/LinkPoolFlow.vue`](src/components/LinkPoolFlow.vue), and the scanner (using [jsQR](https://github.com/cozmo/jsQR)) is in [`src/components/QrScanner.vue`](src/components/QrScanner.vue). Send the QR code's text to Crystal as is: Crystal reads several code formats, so don't parse it yourself. Browsers only allow the camera on `https://` pages and on `localhost`.
+
+The **API calls** card can make each Partner API call: search the account's pools, map one to your own ID, read its status and water history, rename it and unmap it. The forms share their values, and a search fills in `publicVesselId` for the mapping call. Each call shows the request as sent (with the access token hidden) and Crystal's response.
+
+The browser never sends the call to Crystal itself. It asks this app's server, which adds the access token, refreshing it first if it's about to expire. The calls are defined in [`server/api-calls.ts`](server/api-calls.ts), and the refresh is in `accessToken()` in [`server/index.ts`](server/index.ts).
 
 ## Webhooks
 

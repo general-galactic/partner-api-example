@@ -62,4 +62,38 @@ describe('CrystalClient', () => {
     it('says which settings are missing', () => {
         expect(() => loadConfig({})).toThrow('Missing CRYSTAL_API_URL, CRYSTAL_CLIENT_ID, CRYSTAL_CLIENT_SECRET, APP_URL, SESSION_SECRET')
     })
+    it('refreshes with the refresh token and the client secret', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'a2', refresh_token: 'r2' }), { status: 200 }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        const tokens = await client.refresh('r1')
+
+        expect(tokens).toMatchObject({ access_token: 'a2', refresh_token: 'r2' })
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+        expect(url).toBe('http://crystal.test/v1/oauth/token')
+        expect(Object.fromEntries(new URLSearchParams(init.body as string))).toEqual({
+            grant_type: 'refresh_token', refresh_token: 'r1', client_id: 'client-1', client_secret: 'secret-1',
+        })
+    })
+
+    it('records a call\'s request and response, whatever the status, without the access token', async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response('{"error":{"code":"not_found"}}', { status: 404, statusText: 'Not Found', headers: { 'content-type': 'application/json' } }))
+        vi.stubGlobal('fetch', fetchMock)
+
+        const exchange = await client.call('PUT', '/v1/vessels/v1/externalId', 'secret-access-token', { externalId: 'pool-42' })
+
+        const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+        expect((init.headers as Record<string, string>).Authorization).toBe('Bearer secret-access-token')
+        expect(exchange.request).toMatchObject({ method: 'PUT', url: 'http://crystal.test/v1/vessels/v1/externalId', body: '{"externalId":"pool-42"}' })
+        expect(JSON.stringify(exchange)).not.toContain('secret-access-token')
+        expect(exchange.response).toMatchObject({ status: 404, statusText: 'Not Found', body: '{"error":{"code":"not_found"}}' })
+        expect(exchange.response?.headers['content-type']).toBe('application/json')
+    })
+
+    it('records a network failure as an error', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+        const exchange = await client.call('GET', '/v1/vessels/linked/x', 't')
+        expect(exchange).toMatchObject({ error: 'fetch failed' })
+        expect(exchange.response).toBeUndefined()
+    })
 })

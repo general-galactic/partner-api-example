@@ -3,6 +3,7 @@ import session from 'express-session'
 import { checkState, startAuthorization, type PendingAuthorization } from './authorization.js'
 import { loadConfig } from './config.js'
 import type { ConnectionStatus, LastResult, LinkedAccount, WebhookStatus } from './api-types.js'
+import { API_CALLS, ApiCallInputError, buildApiRequest } from './api-calls.js'
 import { CrystalApiError, CrystalClient } from './crystal.js'
 import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
 
@@ -128,6 +129,64 @@ app.post('/api/crystal/disconnect', async (req, res) => {
     }
     delete req.session.connection
     res.status(204).end()
+})
+
+/** Refresh this long before the access token expires, so it doesn't expire on the way to Crystal */
+const ACCESS_TOKEN_MARGIN_MS = 60_000
+
+/**
+ * An access token that's good for at least a minute, refreshing it if needed. A real integration refreshes from one
+ * place, under a lock shared by all its servers: two refreshes with the same refresh token look like theft to Crystal,
+ * which then revokes the link.
+ */
+async function accessToken(req: express.Request, connection: CrystalConnection): Promise<string> {
+    if (connection.accessTokenExpiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) return connection.accessToken
+    const tokens = await crystal.refresh(connection.refreshToken)
+    connection.accessToken = tokens.access_token
+    connection.accessTokenExpiresAt = Date.now() + tokens.expires_in * 1000
+    connection.refreshToken = tokens.refresh_token
+    connection.scopes = tokens.scope
+    req.session.connection = connection
+    // Save the new refresh token before using the new access token: the old refresh token no longer works
+    await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error as Error) : resolve()))
+    return connection.accessToken
+}
+
+/** The page's API calls (server/api-calls.ts). Answers with the whole exchange, whatever Crystal's status. */
+app.post('/api/crystal/calls/:callId', express.json(), async (req, res) => {
+    const call = API_CALLS.find(c => c.id === req.params.callId)
+    if (!call) {
+        res.status(404).json({ error: 'Unknown call' })
+        return
+    }
+    const { connection } = req.session
+    if (!connection) {
+        res.status(401).json({ error: 'Link a Crystal account first' })
+        return
+    }
+
+    let request: ReturnType<typeof buildApiRequest>
+    try {
+        request = buildApiRequest(call, (req.body as { values?: Record<string, unknown> } | undefined)?.values ?? {})
+    } catch (e) {
+        if (!(e instanceof ApiCallInputError)) throw e
+        res.status(400).json({ error: e.message })
+        return
+    }
+
+    let token: string
+    try {
+        token = await accessToken(req, connection)
+    } catch (e) {
+        if (e instanceof CrystalApiError && e.code === 'invalid_grant') {
+            // The link was revoked, or needs the account owner to approve it again: link again
+            delete req.session.connection
+            res.status(401).json({ error: `Crystal no longer accepts this link's refresh token (${e.message}). Link again.` })
+            return
+        }
+        throw e
+    }
+    res.json(await crystal.call(call.method, request.path, token, request.body))
 })
 
 /**

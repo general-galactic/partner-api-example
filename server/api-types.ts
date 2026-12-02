@@ -69,3 +69,23 @@ export type WebhookStatus = {
     /** Newest first */
     deliveries: WebhookDelivery[]
 }
+
+/** One call to the Partner API, as sent and as answered. The access token is hidden. */
+export type ApiExchange = {
+    request: {
+        method: string
+        url: string
+        headers: Record<string, string>
+        body?: string
+    }
+    /** Missing when the request never got an answer (network error) */
+    response?: {
+        status: number
+        statusText: string
+        headers: Record<string, string>
+        /** As received. The page pretty-prints JSON. */
+        body: string
+        durationMs: number
+    }
+    error?: string
+}

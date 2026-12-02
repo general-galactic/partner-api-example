@@ -1,4 +1,4 @@
-import type { ConnectionStatus, WebhookStatus, WebhookTestResponse } from '../server/api-types.js'
+import type { ApiExchange, ConnectionStatus, WebhookStatus, WebhookTestResponse } from '../server/api-types.js'
 
 /** The browser only calls this app's own server. It never sees Crystal tokens or the client secret. */
 export async function getStatus(): Promise<ConnectionStatus> {
@@ -29,4 +29,16 @@ export async function setWebhookTestResponse(testResponse: WebhookTestResponse):
         body: JSON.stringify({ response: testResponse }),
     })
     if (!response.ok) throw new Error(`PUT /api/webhooks/test-response returned ${response.status}`)
+}
+
+/** Asks this app's server to make a Partner API call (server/api-calls.ts) with the stored access token. */
+export async function callApi(callId: string, values: Record<string, string>): Promise<ApiExchange> {
+    const response = await fetch(`/api/crystal/calls/${callId}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ values }),
+    })
+    const body = await response.json().catch(() => undefined) as ApiExchange | { error?: string } | undefined
+    if (!response.ok) throw new Error((body as { error?: string } | undefined)?.error ?? `POST /api/crystal/calls/${callId} returned ${response.status}`)
+    return body as ApiExchange
 }

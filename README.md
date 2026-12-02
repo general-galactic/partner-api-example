@@ -45,16 +45,42 @@ If you work on Crystal itself: with crystal-api checked out next to this repo, `
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | `vue-tsc` |
 | `npm run build` | Type check, then build the Vue app into `dist/` |
+| `npm run api:spec` | Save the Partner API's OpenAPI spec from `CRYSTAL_API_URL` to `openapi/partner-api.json` (needs a Partner API that serves `/documentation/json`) |
+| `npm run api:types` | Generate `server/generated/partner-api.ts` from the spec |
 
 ## Calling the API
 
 There are two ways to try the API once an account is linked.
 
-**Link a pool** works the way an integration would. You start from one of your pools (your ID and name for it), then find the matching Crystal pool, either by searching by name or monitor ID or by scanning the monitor's QR code with your camera. Picking a pool maps it to yours with `PUT /v1/vessels/:publicVesselId/externalId`, which also turns on webhook events for it. The code is in [`src/components/LinkPoolFlow.vue`](src/components/LinkPoolFlow.vue), and the scanner (using [jsQR](https://github.com/cozmo/jsQR)) is in [`src/components/QrScanner.vue`](src/components/QrScanner.vue). Send the QR code's text to Crystal as is: Crystal reads several code formats, so don't parse it yourself. Browsers only allow the camera on `https://` pages and on `localhost`.
+**Your pools** works the way an integration would:
+
+1. **Add a pool.** It's yours, stored in this app's database with your ID (e.g. `pool-3f9a0c2e`) and name.
+2. **Link it.** Find the matching Crystal pool by searching by name or monitor ID, or by scanning the monitor's QR code with your camera, and pick it. This app's server sends your ID and name to Crystal with `PUT /v1/vessels/:publicVesselId/externalId`, which also turns on webhook events for the pool, and then remembers the link.
+3. **Open a linked pool** to see its water status and latest readings, asked for by your own ID: `GET /v1/vessels/linked/:externalId`.
+
+A `vessel.unlinked` or `partner.revoked` webhook, or disconnecting the Crystal account, makes the app forget the link. The server side is in [`server/pools.ts`](server/pools.ts), and the page in [`src/components/PoolsCard.vue`](src/components/PoolsCard.vue). The scanner (using [jsQR](https://github.com/cozmo/jsQR)) is in [`src/components/QrScanner.vue`](src/components/QrScanner.vue). Send the QR code's text to Crystal as is: Crystal reads several code formats, so don't parse it yourself. Browsers only allow the camera on `https://` pages and on `localhost`.
 
 The **API calls** card can make each Partner API call: search the account's pools, map one to your own ID, read its status and water history, rename it and unmap it. The forms share their values, and a search fills in `publicVesselId` for the mapping call. Each call shows the request as sent (with the access token hidden) and Crystal's response.
 
 The browser never sends the call to Crystal itself. It asks this app's server, which adds the access token, refreshing it first if it's about to expire. The calls are defined in [`server/api-calls.ts`](server/api-calls.ts), and the refresh is in `accessToken()` in [`server/index.ts`](server/index.ts).
+
+### The example's database
+
+The pools are kept by one of three implementations of [`server/db/Database.ts`](server/db/Database.ts), picked with `DATABASE` in `.env`:
+
+| `DATABASE` | |
+| --- | --- |
+| `memory` (default) | Nothing to set up. Pools are gone when the server restarts. |
+| `sqlite` | A file, `SQLITE_FILE` (default `data/example.sqlite`), with Node's built-in `node:sqlite`. |
+| `postgres` | `DATABASE_URL`, with the [`pg`](https://www.npmjs.com/package/pg) package. |
+
+Each one creates its table when the server starts. `npm test` runs the same tests against memory and SQLite, and against Postgres too when `TEST_DATABASE_URL` is set. Those tests drop the `pools` table in that database, so point it at a database made for them.
+
+### Partner API types
+
+The Partner API's types come from its OpenAPI spec, not from hand-written copies. [`openapi/partner-api.json`](openapi/partner-api.json) is the spec, and [`server/generated/partner-api.ts`](server/generated/partner-api.ts) is generated from it by [openapi-typescript](https://openapi-ts.dev) (`npm run api:types`). Don't edit the generated file. [`server/partner-api.ts`](server/partner-api.ts) gives the types short names, e.g. `PartnerVessel` and `TokenResponse`.
+
+The paths in [`server/api-calls.ts`](server/api-calls.ts) are typed against the spec, so a path Crystal doesn't have fails `npm run typecheck`. When the Partner API changes, run `npm run api:spec`, then `npm run api:types`, then `npm run typecheck`.
 
 ## Webhooks
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import type { ConnectionStatus } from '../server/api-types.js'
 import { connectUrl, disconnect, getStatus } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
-import LinkPoolFlow from './components/LinkPoolFlow.vue'
+import PoolsCard from './components/PoolsCard.vue'
 import ResultBanner from './components/ResultBanner.vue'
 import WebhookLog from './components/WebhookLog.vue'
 
@@ -30,7 +30,36 @@ async function onDisconnect() {
     }
 }
 
-onMounted(load)
+type Tab = 'linking' | 'api-calls' | 'webhooks'
+const TABS: { id: Tab, label: string }[] = [
+    { id: 'linking', label: 'Linking' },
+    { id: 'api-calls', label: 'API calls' },
+    { id: 'webhooks', label: 'Webhooks' },
+]
+
+/** In the URL hash, so a reload keeps the tab */
+const tab = ref<Tab>(tabFromHash())
+const webhookCount = ref(0)
+
+function tabFromHash(): Tab {
+    const id = location.hash.slice(1)
+    return TABS.find(t => t.id === id)?.id ?? 'linking'
+}
+
+function selectTab(next: Tab) {
+    tab.value = next
+    history.replaceState(null, '', next === 'linking' ? location.pathname + location.search : `#${next}`)
+}
+
+function onHashChange() {
+    tab.value = tabFromHash()
+}
+
+onMounted(() => {
+    void load()
+    window.addEventListener('hashchange', onHashChange)
+})
+onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
 </script>
 
 <template>
@@ -65,10 +94,35 @@ onMounted(load)
       </template>
     </section>
 
-    <LinkPoolFlow :connected="status?.connected ?? false" />
+    <!-- Tabs once an account is linked. Panels stay mounted (v-show), so the webhook count keeps updating and forms
+         keep what you typed. -->
+    <div v-show="status?.connected" class="tab-panel">
+      <nav class="tabs" role="tablist">
+        <button
+          v-for="t in TABS"
+          :key="t.id"
+          type="button"
+          role="tab"
+          class="tab"
+          :class="{ active: tab === t.id }"
+          :aria-selected="tab === t.id"
+          @click="selectTab(t.id)"
+        >
+          {{ t.label }}<span v-if="t.id === 'webhooks' && webhookCount > 0" class="tab-count">{{ webhookCount }}</span>
+        </button>
+      </nav>
 
-    <ApiDemo :connected="status?.connected ?? false" @disconnected="load" />
+      <div v-show="tab === 'linking'" class="tab-panel" role="tabpanel">
+        <PoolsCard :connected="status?.connected ?? false" />
+      </div>
 
-    <WebhookLog />
+      <div v-show="tab === 'api-calls'" class="tab-panel" role="tabpanel">
+        <ApiDemo :connected="status?.connected ?? false" @disconnected="load" />
+      </div>
+
+      <div v-show="tab === 'webhooks'" class="tab-panel" role="tabpanel">
+        <WebhookLog @count="count => webhookCount = count" />
+      </div>
+    </div>
   </main>
 </template>

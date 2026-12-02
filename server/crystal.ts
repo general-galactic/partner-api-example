@@ -1,24 +1,11 @@
 import type { ApiExchange } from './api-types.js'
 import { redirectUri, type Config } from './config.js'
+import type { LinkInfo, TokenResponse } from './partner-api.js'
+
+export type { LinkInfo, TokenResponse }
 
 /** Scopes this example asks for. Ask only for what your integration uses. */
 export const requestedScopes = ['vessels:read', 'actions:write']
-
-export type TokenResponse = {
-    access_token: string
-    expires_in: number
-    token_type: string
-    scope: string[]
-    refresh_token: string
-    refresh_token_expires_in: number
-    link_id: string
-}
-
-export type LinkInfo = {
-    link_id: string
-    scope: string[]
-    account: { name: string, accountId: number, color?: string, vesselCount: number }
-}
 
 export class CrystalApiError extends Error {
     constructor(readonly status: number, readonly code: string, message: string) {

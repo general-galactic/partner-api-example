@@ -55,7 +55,7 @@ function parseJson(text: string | undefined): unknown {
 <template>
   <section class="card">
     <h2>API calls</h2>
-    <p class="muted">Every Partner API call, one at a time. The <strong>Link a pool</strong> card above uses them the way an integration would.</p>
+    <p class="muted">Every Partner API call, one at a time. The <strong>Linking</strong> tab uses them the way an integration would.</p>
     <p class="muted">
       {{ props.connected
         ? 'Make a call with the stored access token. This app\'s server sends it to Crystal; the access token never reaches the browser.'

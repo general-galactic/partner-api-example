@@ -1,4 +1,4 @@
-import type { ApiExchange, ConnectionStatus, WebhookStatus, WebhookTestResponse } from '../server/api-types.js'
+import type { ApiExchange, ConnectionStatus, Pool, PoolResult, PoolsStatus, PoolStatusResult, WebhookStatus, WebhookTestResponse } from '../server/api-types.js'
 
 /** The browser only calls this app's own server. It never sees Crystal tokens or the client secret. */
 export async function getStatus(): Promise<ConnectionStatus> {
@@ -41,4 +41,42 @@ export async function callApi(callId: string, values: Record<string, string>): P
     const body = await response.json().catch(() => undefined) as ApiExchange | { error?: string } | undefined
     if (!response.ok) throw new Error((body as { error?: string } | undefined)?.error ?? `POST /api/crystal/calls/${callId} returned ${response.status}`)
     return body as ApiExchange
+}
+
+/** Your pools (server/pools.ts), kept in this app's database */
+export async function getPools(): Promise<PoolsStatus> {
+    return await send<PoolsStatus>('GET', '/api/pools')
+}
+
+export async function addPool(name: string): Promise<Pool> {
+    return await send<Pool>('POST', '/api/pools', { name })
+}
+
+export async function deletePool(poolId: string): Promise<void> {
+    await send('DELETE', `/api/pools/${encodeURIComponent(poolId)}`)
+}
+
+/** Links your pool to a Crystal pool: this app's server calls Crystal, then remembers the link */
+export async function linkPool(poolId: string, publicVesselId: string): Promise<PoolResult> {
+    return await send<PoolResult>('POST', `/api/pools/${encodeURIComponent(poolId)}/link`, { publicVesselId })
+}
+
+export async function unlinkPool(poolId: string): Promise<PoolResult> {
+    return await send<PoolResult>('DELETE', `/api/pools/${encodeURIComponent(poolId)}/link`)
+}
+
+export async function getPoolStatus(poolId: string): Promise<PoolStatusResult> {
+    return await send<PoolStatusResult>('GET', `/api/pools/${encodeURIComponent(poolId)}/status`)
+}
+
+/** Calls this app's server. Throws its { error } message on a non-2xx. */
+async function send<T = void>(method: string, url: string, body?: unknown): Promise<T> {
+    const response = await fetch(url, {
+        method,
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const result = await response.json().catch(() => undefined) as unknown
+    if (!response.ok) throw new Error((result as { error?: string } | undefined)?.error ?? `${method} ${url} returned ${response.status}`)
+    return result as T
 }

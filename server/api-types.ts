@@ -1,6 +1,12 @@
 /** Types shared by the example's server and its Vue app. Types only: nothing here reaches the browser bundle. */
 
-export type LinkedAccount = { name: string, accountId: number, color?: string, vesselCount: number }
+import type { DatabaseKind, Pool } from './db/Database.js'
+import type { LinkInfo, PartnerReadings, PartnerVessel } from './partner-api.js'
+
+export type { DatabaseKind, Pool, PoolLink } from './db/Database.js'
+
+/** GET /v1/oauth/link's account */
+export type LinkedAccount = LinkInfo['account']
 
 /** What happened on the last trip to Crystal, shown once by the app. */
 export type LastResult =
@@ -88,4 +94,29 @@ export type ApiExchange = {
         durationMs: number
     }
     error?: string
+}
+
+/** GET /api/pools */
+export type PoolsStatus = {
+    /** Which Database implementation is in use (DATABASE in .env) */
+    database: DatabaseKind
+    /** The session's Crystal link, to tell pools linked through it from ones linked through an older one */
+    linkId?: string
+    pools: Pool[]
+}
+
+/** Linking or unlinking a pool. `error` is Crystal's reason when it refused; the pool is then unchanged. */
+export type PoolResult = {
+    pool?: Pool
+    error?: string
+    exchanges: ApiExchange[]
+}
+
+/** GET /api/pools/:poolId/status: the Crystal pool and its latest readings (GET /v1/vessels/linked/:externalId) */
+export type PoolStatusResult = {
+    pool: Pool
+    vessel?: PartnerVessel
+    readings?: PartnerReadings
+    error?: string
+    exchanges: ApiExchange[]
 }

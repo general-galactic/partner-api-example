@@ -1,0 +1,1723 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "crystal-partner-api",
+    "description": "",
+    "version": "1.0.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "crystalOAuth": {
+        "type": "oauth2",
+        "description": "Link a Crystal account the way your app will. Use a partner whose redirect URIs include this server's /documentation/static/oauth2-redirect.html, and enter its client secret: /token always requires it.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/v1/oauth/authorize",
+            "tokenUrl": "/v1/oauth/token",
+            "refreshUrl": "/v1/oauth/token",
+            "scopes": {
+              "vessels:read": "Read the linked account's pools: names, water status, readings and actions",
+              "actions:write": "Complete and snooze actions",
+              "chemicals:write": "Read and change the chemicals set up for each pool",
+              "water-reports:write": "Add water reports (test results) to pools"
+            }
+          }
+        }
+      },
+      "partnerAccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "An access token from POST /v1/oauth/token"
+      }
+    },
+    "schemas": {
+      "OAuthErrorV1": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "invalid_request, invalid_client, invalid_grant, unsupported_grant_type or server_error"
+          },
+          "error_description": {
+            "type": "string",
+            "description": "For developers. Don't show it to users or parse it."
+          }
+        },
+        "title": "OAuthErrorV1"
+      },
+      "PartnerApiErrorV1": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Machine readable, e.g. invalid_token, reauth_required, insufficient_scope, not_found"
+              },
+              "message": {
+                "type": "string",
+                "description": "For developers. Don't show it to users or parse it."
+              }
+            },
+            "title": "PartnerApiErrorDetailV1"
+          }
+        },
+        "title": "PartnerApiErrorV1"
+      },
+      "PartnerVesselV1": {
+        "type": "object",
+        "required": [
+          "publicVesselId",
+          "name",
+          "type",
+          "status",
+          "monitorInstallType",
+          "volume",
+          "waterStatus"
+        ],
+        "properties": {
+          "publicVesselId": {
+            "type": "string",
+            "description": "Crystal's ID for this pool, e.g. `ves_4Gk2Qm9ZtP1xW7vB0nR3sL`. Different for each link, so it can't be used to match pools across Crystal accounts."
+          },
+          "externalId": {
+            "type": "string",
+            "description": "Your ID for this pool, once you've linked it with `PUT /v1/vessels/{publicVesselId}/externalId`. Missing if it isn't linked."
+          },
+          "externalName": {
+            "type": "string",
+            "description": "The name you gave your pool when you linked it (e.g. Smith Residence). Missing if it isn't linked."
+          },
+          "name": {
+            "type": "string",
+            "description": "As the account owner entered it. Not translated."
+          },
+          "type": {
+            "enum": [
+              "pool",
+              "hottub",
+              "swimspa",
+              "coldplunge"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "description": "`disabled`: Crystal isn't monitoring it. `disabledStatusReason` says why.",
+            "type": "string"
+          },
+          "disabledStatusReason": {
+            "enum": [
+              "winterized",
+              "no_subscription",
+              "disabled"
+            ],
+            "description": "Only when `status` is `disabled`.\n- `winterized`: closed for the season.\n- `no_subscription`: needs a Crystal subscription (the account's pro subscription, or the pool's own). Returned ahead of the other reasons.\n- `disabled`: turned off by the owner.",
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The pool's IANA time zone from its address, e.g. `America/Los_Angeles`. Missing if its address has none."
+          },
+          "monitorInstallType": {
+            "enum": [
+              "poolside",
+              "inline"
+            ],
+            "description": "Where the monitor is (or will be) installed. `poolside` when the owner hasn't set it.",
+            "type": "string"
+          },
+          "volume": {
+            "type": "object",
+            "required": [
+              "amount",
+              "unit"
+            ],
+            "properties": {
+              "amount": {
+                "type": "number"
+              },
+              "unit": {
+                "$ref": "#/components/schemas/VesselVolumeUnitV1"
+              }
+            },
+            "title": "PartnerVesselVolumeV1"
+          },
+          "monitor": {
+            "type": "object",
+            "required": [
+              "monitorId"
+            ],
+            "properties": {
+              "monitorId": {
+                "type": "string",
+                "description": "The monitor's serial number, as printed on it"
+              }
+            },
+            "title": "PartnerVesselMonitorV1"
+          },
+          "waterStatus": {
+            "type": "object",
+            "required": [
+              "color"
+            ],
+            "properties": {
+              "color": {
+                "enum": [
+                  "blue",
+                  "orange",
+                  "red",
+                  "gray"
+                ],
+                "description": "The status disc's color in the Crystal app.\n- `blue`: all good.\n- `orange`: needs attention.\n- `red`: urgent.\n- `gray`: no current status (e.g. the monitor stopped checking in).",
+                "type": "string"
+              },
+              "waterTemperature": {
+                "type": "object",
+                "required": [
+                  "amount",
+                  "unit"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "$ref": "#/components/schemas/TemperatureUnitV1"
+                  }
+                },
+                "title": "PartnerVesselWaterTemperatureV1",
+                "description": "From the monitor's last check-in"
+              },
+              "lastUpdatedAt": {
+                "type": "string",
+                "description": "When the monitor last checked in",
+                "format": "date-time"
+              }
+            },
+            "title": "PartnerVesselWaterStatusV1"
+          }
+        },
+        "title": "PartnerVesselV1"
+      },
+      "PartnerReadingV1": {
+        "type": "object",
+        "required": [
+          "amount",
+          "unit",
+          "status",
+          "statusColor",
+          "date"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "description": "ph, mV, ppm, ppb, celsius or fahrenheit (water temperature, from x-preferred-units waterTemperature)"
+          },
+          "status": {
+            "enum": [
+              "really_low",
+              "low",
+              "ok",
+              "high",
+              "really_high",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "statusColor": {
+            "enum": [
+              "blue",
+              "orange",
+              "red",
+              "gray"
+            ],
+            "description": "The color the Crystal app shows for this status",
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "When it was measured",
+            "format": "date-time"
+          }
+        },
+        "title": "PartnerReadingV1"
+      },
+      "PartnerReadingsV1": {
+        "type": "object",
+        "required": [
+          "monitor",
+          "report"
+        ],
+        "properties": {
+          "monitor": {
+            "type": "object",
+            "properties": {
+              "ph": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "orp": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "waterTemperature": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              }
+            },
+            "title": "PartnerMonitorReadingsV1"
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "ph": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "totalAlkalinity": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "totalHardness": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "calciumHardness": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "cyanuricAcid": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "freeChlorine": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "totalChlorine": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "bromine": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "totalDissolvedSolids": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "salt": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              },
+              "phosphates": {
+                "$ref": "#/components/schemas/PartnerReadingV1"
+              }
+            },
+            "title": "PartnerReportReadingsV1"
+          }
+        },
+        "title": "PartnerReadingsV1",
+        "description": "The latest readings, as Crystal last evaluated them. A reading is missing if there isn't a valid one."
+      },
+      "TemperatureUnitV1": {
+        "enum": [
+          "celsius",
+          "fahrenheit"
+        ],
+        "title": "TemperatureUnitV1",
+        "description": "From `x-preferred-units` `waterTemperature`",
+        "type": "string"
+      },
+      "VesselVolumeUnitV1": {
+        "enum": [
+          "usGallon",
+          "liter"
+        ],
+        "title": "VesselVolumeUnitV1",
+        "description": "From `x-preferred-units` `vesselVolume`",
+        "type": "string"
+      }
+    }
+  },
+  "paths": {
+    "/v1/oauth/authorize": {
+      "get": {
+        "operationId": "authorizeV1",
+        "summary": "Start linking a Crystal account",
+        "tags": [
+          "OAuth"
+        ],
+        "description": "Send the account owner's **browser** here (a redirect, not an API call). Crystal logs them in, they pick a Crystal account and approve your scopes, and Crystal redirects back to `redirect_uri`:\n\n- approved: `{redirect_uri}?code=...&state=...`. Exchange the code at `POST /v1/oauth/token` within 10 minutes.\n- denied or cancelled: `{redirect_uri}?error=access_denied&state=...`\n- an invalid request: `{redirect_uri}?error=invalid_request|invalid_scope|unsupported_response_type&error_description=...&state=...`\n\nIf `client_id` or `redirect_uri` is wrong, Crystal shows an error page and never redirects.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "query",
+            "name": "client_id",
+            "required": true,
+            "description": "Your client ID, from Crystal"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "in": "query",
+            "name": "redirect_uri",
+            "required": true,
+            "description": "Where to send the browser back to. Must exactly match one of your registered redirect URIs."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "in": "query",
+            "name": "response_type",
+            "required": false,
+            "description": "Always `code`"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "description": "Space-separated scopes, e.g. `vessels:read actions:write`. Must be a subset of the scopes Crystal allowed you."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "description": "An unguessable, single-use value tied to your user's session. Returned unchanged on the redirect back; check it before using the code."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            },
+            "in": "query",
+            "name": "code_challenge",
+            "required": true,
+            "description": "PKCE: base64url(SHA-256(code_verifier)), 43 characters"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            },
+            "in": "query",
+            "name": "code_challenge_method",
+            "required": true,
+            "description": "Always `S256`"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the Crystal login, or back to redirect_uri with an error"
+          },
+          "400": {
+            "description": "An HTML error page: unknown client_id, or a redirect_uri that isn't registered"
+          }
+        }
+      }
+    },
+    "/v1/oauth/token": {
+      "post": {
+        "operationId": "tokenV1",
+        "summary": "Get tokens for a code, or refresh them",
+        "tags": [
+          "OAuth"
+        ],
+        "description": "Server to server only, with your client secret.\n\n- `grant_type=authorization_code`: exchange the code from the `/authorize` redirect for an access token (1 hour) and a refresh token.\n- `grant_type=refresh_token`: get a new access token **and a new refresh token**. Refresh tokens rotate: each works once. Save the new one before using the new access token. Re-sending a used refresh token within 60 seconds returns the same pair; after that it's treated as theft: the link's tokens are revoked and the account owner has to link again.\n\nRefresh from one place, under a lock shared by all your servers, so two refreshes for the same link never race.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "`authorization_code` or `refresh_token`"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Your client ID. Or send it with the secret as HTTP Basic auth."
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Your client secret. Server side only."
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "authorization_code: the code from the redirect. Single use, valid for 10 minutes."
+                  },
+                  "redirect_uri": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "authorization_code: the same redirect_uri you sent to /authorize"
+                  },
+                  "code_verifier": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9\\-._~]{43,128}$",
+                    "description": "authorization_code: the PKCE verifier (43-128 characters, RFC 7636) whose S256 hash you sent as code_challenge"
+                  },
+                  "refresh_token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "refresh_token: your current refresh token"
+                  }
+                },
+                "title": "TokenRequestV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access_token",
+                    "expires_in",
+                    "token_type",
+                    "scope",
+                    "refresh_token",
+                    "refresh_token_expires_in",
+                    "link_id"
+                  ],
+                  "properties": {
+                    "access_token": {
+                      "type": "string",
+                      "description": "Send as `Authorization: Bearer <token>`"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "description": "Seconds until the access token expires (3600)"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "description": "`bearer`"
+                    },
+                    "scope": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The scopes the account owner granted"
+                    },
+                    "refresh_token": {
+                      "type": "string",
+                      "description": "Single use: every refresh returns a new one. Save it before using the new access token."
+                    },
+                    "refresh_token_expires_in": {
+                      "type": "integer",
+                      "description": "Seconds until the refresh token expires. Each refresh starts a new 90 days."
+                    },
+                    "link_id": {
+                      "type": "string",
+                      "description": "The (your app, Crystal account) link these tokens are for. Store tokens per link."
+                    }
+                  },
+                  "title": "TokenResponseV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request, invalid_grant or unsupported_grant_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_client: wrong client ID or secret, or the partner is suspended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/revoke": {
+      "post": {
+        "operationId": "revokeV1",
+        "summary": "Disconnect a linked account",
+        "tags": [
+          "OAuth"
+        ],
+        "description": "Disconnects the link from your side: all of its refresh and access tokens stop working, and the account owner sees it as disconnected. Answers 200 even for an unknown token (RFC 7009). To use the account again, the owner has to link it again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "A refresh token or an access token for the link to disconnect"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Your client ID. Or send it with the secret as HTTP Basic auth."
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Your client secret. Server side only."
+                  }
+                },
+                "title": "RevokeRequestV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "title": "RevokeResponseV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: no token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_client: wrong client ID or secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/link": {
+      "get": {
+        "operationId": "getLinkV1",
+        "summary": "The linked Crystal account",
+        "tags": [
+          "OAuth"
+        ],
+        "description": "Which Crystal account an access token is for, e.g. to show \"Connected to Joe's Pools\" after linking. Call it after every authorization: if the owner picked a different Crystal account than before, `link_id` changes.",
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "link_id",
+                    "scope",
+                    "account"
+                  ],
+                  "properties": {
+                    "link_id": {
+                      "type": "string",
+                      "description": "The link this access token is for"
+                    },
+                    "scope": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The scopes the account owner granted"
+                    },
+                    "account": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "accountId",
+                        "vesselCount"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The Crystal account's name, as the owner entered it. Show it as is, e.g. \"Connected to Joe's Pools\"."
+                        },
+                        "accountId": {
+                          "type": "integer"
+                        },
+                        "color": {
+                          "type": "string",
+                          "description": "Avatar color key, e.g. green"
+                        },
+                        "vesselCount": {
+                          "type": "integer",
+                          "description": "Pools in the account"
+                        }
+                      },
+                      "title": "LinkAccountV1"
+                    }
+                  },
+                  "title": "LinkV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the account was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/search/qr": {
+      "post": {
+        "operationId": "postVesselsSearchQRV1",
+        "summary": "Find a pool by its monitor's QR code",
+        "tags": [
+          "Vessel Linking"
+        ],
+        "description": "Finds the linked account's pool that has the scanned monitor attached, e.g. so an on-site tech can link it to your pool by scanning the monitor. Returns a `publicVesselId` to link it with.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "qr"
+                ],
+                "properties": {
+                  "qr": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "Everything the QR code scan read, as is. The QR code on a Crystal monitor, or on the box it came in."
+                  }
+                },
+                "title": "VesselQRSearchRequestV1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vessel"
+                  ],
+                  "properties": {
+                    "vessel": {
+                      "$ref": "#/components/schemas/PartnerVesselV1"
+                    }
+                  },
+                  "title": "VesselQRSearchV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: not a Crystal monitor or monitor box QR code. invalid_units: a bad x-preferred-units header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool in the linked account has this monitor attached (it may belong to another account)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/search": {
+      "post": {
+        "operationId": "postVesselsSearchV1",
+        "summary": "Search pools by name or monitor ID",
+        "tags": [
+          "Vessel Linking"
+        ],
+        "description": "Searches the linked account's pools (its own, and those shared to it) by name or monitor ID, sorted by name. Returns a `publicVesselId` for each, to link it with.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "searchTerm"
+                ],
+                "properties": {
+                  "searchTerm": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Matches anywhere in a pool's name or monitor ID, ignoring case"
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "`nextCursor` from the previous page, with the same `searchTerm`. Leave it out for the first page."
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 25,
+                    "description": "Pools per page"
+                  }
+                },
+                "title": "VesselSearchRequestV1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vessels"
+                  ],
+                  "properties": {
+                    "vessels": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PartnerVesselV1"
+                      },
+                      "description": "By name"
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Send it as `cursor` for the next page. Missing on the last page."
+                    }
+                  },
+                  "title": "VesselSearchV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: e.g. an empty searchTerm, or a cursor from a different search. invalid_units: a bad x-preferred-units header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/{publicVesselId}/externalId": {
+      "put": {
+        "operationId": "putVesselExternalIdV1",
+        "summary": "Link a pool to yours",
+        "tags": [
+          "Vessel Linking"
+        ],
+        "description": "Links the pool to your pool (`externalId`, named `externalName`), which opts it in to webhook events. Sending the same `externalId` again returns 200, updating the name if it changed. To link it to a different `externalId`, unlink it first.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "externalId",
+                  "externalName"
+                ],
+                "properties": {
+                  "externalId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Your ID for the pool. Unique within the link."
+                  },
+                  "externalName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Your name for the pool, e.g. Smith Residence. Crystal shows it to the account owner, so they know what this pool is linked to in your app."
+                  }
+                },
+                "title": "VesselExternalIdRequestV1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "publicVesselId",
+            "required": true,
+            "description": "From the vessel search routes"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vessel"
+                  ],
+                  "properties": {
+                    "vessel": {
+                      "$ref": "#/components/schemas/PartnerVesselV1"
+                    }
+                  },
+                  "title": "VesselExternalIdV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: e.g. a blank externalId or externalName. invalid_units: a bad x-preferred-units header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool with this publicVesselId in the linked account (e.g. it was deleted, or its share to the account ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already_linked: the pool is linked to a different externalId, or the externalId is linked to another pool",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/linked/{externalId}/externalName": {
+      "put": {
+        "operationId": "putVesselLinkedExternalNameV1",
+        "summary": "Rename your linked pool",
+        "tags": [
+          "Vessel Linking"
+        ],
+        "description": "Updates the name Crystal shows for your pool (`externalName`), e.g. after it's renamed in your app. The pool stays linked to the same `externalId`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "externalName"
+                ],
+                "properties": {
+                  "externalName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Your new name for the pool, e.g. Smith Residence. Crystal shows it to the account owner, so they know what this pool is linked to in your app."
+                  }
+                },
+                "title": "VesselLinkedExternalNameRequestV1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "externalId",
+            "required": true,
+            "description": "Your ID for the pool, as you linked it"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vessel"
+                  ],
+                  "properties": {
+                    "vessel": {
+                      "$ref": "#/components/schemas/PartnerVesselV1"
+                    }
+                  },
+                  "title": "VesselLinkedExternalNameV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: e.g. a blank externalName. invalid_units: a bad x-preferred-units header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool in the linked account is linked to this externalId (e.g. it was unlinked, or its share to the account ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/linked/{externalId}": {
+      "delete": {
+        "operationId": "deleteLinkedVesselV1",
+        "summary": "Unlink a pool from yours",
+        "tags": [
+          "Vessel Linking"
+        ],
+        "description": "Unlinks the pool from your pool (`externalId`) and stops its webhook events. A final `vessel.unlinked` event is sent to your webhook endpoint. The pool keeps its `publicVesselId`, so you can link it again (to any `externalId`) later.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "externalId",
+            "required": true,
+            "description": "Your ID for the pool, as you linked it"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool in the linked account is linked to this externalId (e.g. it was already unlinked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getLinkedVesselV1",
+        "summary": "A linked pool and its readings",
+        "tags": [
+          "Linked Vessels"
+        ],
+        "description": "The pool you linked to `externalId`, with its water status and latest readings (monitor and water test).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "externalId",
+            "required": true,
+            "description": "Your ID for the pool, as you linked it"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`readings` is only returned while the pool has a Crystal subscription (status isn't disabled for no_subscription).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "vessel"
+                  ],
+                  "properties": {
+                    "vessel": {
+                      "$ref": "#/components/schemas/PartnerVesselV1"
+                    },
+                    "readings": {
+                      "$ref": "#/components/schemas/PartnerReadingsV1"
+                    }
+                  },
+                  "title": "LinkedVesselV1",
+                  "description": "`readings` is only returned while the pool has a Crystal subscription (status isn't disabled for no_subscription)."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_units: a bad x-preferred-units header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool in the linked account is linked to this externalId (e.g. it was unlinked, or its share to the account ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vessels/linked/{externalId}/water/history/{bucket}": {
+      "get": {
+        "operationId": "getLinkedVesselWaterHistoryV1",
+        "summary": "A linked pool's water history",
+        "tags": [
+          "Linked Vessels"
+        ],
+        "description": "The monitor's pH, ORP, water temperature, battery and Wi-Fi signal over the period, for charts. Empty if the pool has no monitor.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "externalId",
+            "required": true,
+            "description": "Your ID for the pool, as you linked it"
+          },
+          {
+            "schema": {
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "year"
+              ],
+              "type": "string"
+            },
+            "in": "path",
+            "name": "bucket",
+            "required": true,
+            "description": "The period, ending now. `day`: 10 minute averages. `week`, `month` and `year`: averages over longer intervals, like the Crystal app's charts."
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "example": "{\"length\":\"imperial\",\"weight\":\"imperial\",\"volume\":\"us\",\"vesselVolume\":\"us\",\"waterTemperature\":\"fahrenheit\",\"airTemperature\":\"fahrenheit\",\"currency\":\"usd\",\"version\":1}",
+            "in": "header",
+            "name": "x-preferred-units",
+            "required": false,
+            "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          }
+        ],
+        "security": [
+          {
+            "crystalOAuth": []
+          },
+          {
+            "partnerAccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "startDate",
+                    "endDate",
+                    "dates",
+                    "ph",
+                    "orp",
+                    "waterTemperature",
+                    "battery",
+                    "wifiRssi"
+                  ],
+                  "properties": {
+                    "startDate": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "dates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "description": "Oldest first. Periods with no check-ins are left out."
+                    },
+                    "ph": {
+                      "type": "object",
+                      "required": [
+                        "unit",
+                        "values"
+                      ],
+                      "properties": {
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "ph"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "description": "One per date. null where the monitor didn't report it."
+                        }
+                      },
+                      "title": "WaterHistoryPhV1"
+                    },
+                    "orp": {
+                      "type": "object",
+                      "required": [
+                        "unit",
+                        "values"
+                      ],
+                      "properties": {
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "mV"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "description": "One per date. null where the monitor didn't report it."
+                        }
+                      },
+                      "title": "WaterHistoryOrpV1"
+                    },
+                    "waterTemperature": {
+                      "type": "object",
+                      "required": [
+                        "unit",
+                        "values"
+                      ],
+                      "properties": {
+                        "unit": {
+                          "$ref": "#/components/schemas/TemperatureUnitV1"
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "description": "One per date. null where the monitor didn't report it."
+                        }
+                      },
+                      "title": "WaterHistoryWaterTemperatureV1"
+                    },
+                    "battery": {
+                      "type": "object",
+                      "required": [
+                        "unit",
+                        "values"
+                      ],
+                      "properties": {
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "mV"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "description": "One per date. null where the monitor didn't report it."
+                        }
+                      },
+                      "title": "WaterHistoryBatteryV1",
+                      "description": "The monitor's battery voltage"
+                    },
+                    "wifiRssi": {
+                      "type": "object",
+                      "required": [
+                        "unit",
+                        "values"
+                      ],
+                      "properties": {
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "dBm"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "description": "One per date. null where the monitor didn't report it."
+                        }
+                      },
+                      "title": "WaterHistoryWifiRssiV1",
+                      "description": "The monitor's Wi-Fi signal strength"
+                    }
+                  },
+                  "title": "WaterHistoryV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: e.g. an unknown bucket. invalid_units: a bad x-preferred-units header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_token: refresh the access token and retry. reauth_required: the account owner has to link again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope: needs vessels:read. subscription_required: the pool needs a Crystal subscription.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no pool in the linked account is linked to this externalId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "history_unavailable: try again later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerApiErrorV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "OAuth",
+      "description": "Linking a Crystal account: OAuth 2.0 authorization code flow with PKCE"
+    },
+    {
+      "name": "Vessel Linking",
+      "description": "Finding the linked account's pools and linking them to yours"
+    },
+    {
+      "name": "Linked Vessels",
+      "description": "Pools you've linked, by your ID: water status, readings and history"
+    }
+  ]
+}

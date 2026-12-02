@@ -3,6 +3,11 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import type { WebhookDelivery, WebhookStatus, WebhookTestResponse } from '../../server/api-types.js'
 import { getWebhooks, setWebhookTestResponse } from '../api.js'
 
+const emit = defineEmits<{
+    /** How many webhooks this example has received (it keeps the last 50) */
+    (event: 'count', count: number): void
+}>()
+
 /** Recent webhooks, refreshed every few seconds. For watching Crystal's deliveries while you set up. */
 const status = ref<WebhookStatus>()
 const loadError = ref<string>()
@@ -19,6 +24,7 @@ const testResponses: { value: WebhookTestResponse, label: string }[] = [
 async function load() {
     try {
         status.value = await getWebhooks()
+        emit('count', status.value.deliveries.length)
         loadError.value = undefined
     } catch (e) {
         loadError.value = e instanceof Error ? e.message : String(e)

@@ -1,3 +1,5 @@
+import type { PartnerApiPath } from './partner-api.js'
+
 /**
  * The Partner API calls the example's page can make. Shared by the server (which builds and sends the request) and the
  * page (which shows a form for each). No secrets here: the server adds the access token.
@@ -6,7 +8,7 @@
 export type ApiCallField = {
     name: string
     label: string
-    /** Where the value goes: substituted into the path (`:name`), or a field of the JSON body */
+    /** Where the value goes: substituted into the path (`{name}`), or a field of the JSON body */
     in: 'path' | 'body'
     optional?: boolean
     kind?: 'text' | 'integer' | 'select'
@@ -17,7 +19,8 @@ export type ApiCallField = {
 export type ApiCall = {
     id: string
     method: 'GET' | 'POST' | 'PUT' | 'DELETE'
-    path: string
+    /** As the OpenAPI spec writes it, so a path Crystal doesn't have is a type error */
+    path: PartnerApiPath
     summary: string
     fields: ApiCallField[]
 }
@@ -44,7 +47,7 @@ export const API_CALLS: readonly ApiCall[] = [
     {
         id: 'linkVessel',
         method: 'PUT',
-        path: '/v1/vessels/:publicVesselId/externalId',
+        path: '/v1/vessels/{publicVesselId}/externalId',
         summary: 'Map a Crystal pool to one of yours and turn on webhook events',
         fields: [
             { name: 'publicVesselId', label: 'publicVesselId', in: 'path', placeholder: 'From a search' },
@@ -55,7 +58,7 @@ export const API_CALLS: readonly ApiCall[] = [
     {
         id: 'renameLinkedVessel',
         method: 'PUT',
-        path: '/v1/vessels/linked/:externalId/externalName',
+        path: '/v1/vessels/linked/{externalId}/externalName',
         summary: 'Rename your pool, as the account owner sees it in Crystal',
         fields: [
             { name: 'externalId', label: 'Your ID for the pool', in: 'path' },
@@ -65,14 +68,14 @@ export const API_CALLS: readonly ApiCall[] = [
     {
         id: 'getLinkedVessel',
         method: 'GET',
-        path: '/v1/vessels/linked/:externalId',
+        path: '/v1/vessels/linked/{externalId}',
         summary: 'Water status and readings for a mapped pool',
         fields: [{ name: 'externalId', label: 'Your ID for the pool', in: 'path' }],
     },
     {
         id: 'getWaterHistory',
         method: 'GET',
-        path: '/v1/vessels/linked/:externalId/water/history/:bucket',
+        path: '/v1/vessels/linked/{externalId}/water/history/{bucket}',
         summary: 'Water history for a mapped pool, like the Crystal app\'s charts',
         fields: [
             { name: 'externalId', label: 'Your ID for the pool', in: 'path' },
@@ -82,7 +85,7 @@ export const API_CALLS: readonly ApiCall[] = [
     {
         id: 'unlinkVessel',
         method: 'DELETE',
-        path: '/v1/vessels/linked/:externalId',
+        path: '/v1/vessels/linked/{externalId}',
         summary: 'Unmap a pool: its webhook events stop',
         fields: [{ name: 'externalId', label: 'Your ID for the pool', in: 'path' }],
     },
@@ -95,7 +98,7 @@ export class ApiCallInputError extends Error {
 export function buildApiRequest(call: ApiCall, values: Record<string, unknown>): { path: string, body?: Record<string, unknown> } {
     const missing: string[] = []
     const body: Record<string, unknown> = {}
-    let path = call.path
+    let path: string = call.path
     for (const field of call.fields) {
         const raw = values[field.name]
         const value = typeof raw === 'string' ? raw.trim() : ''
@@ -105,7 +108,7 @@ export function buildApiRequest(call: ApiCall, values: Record<string, unknown>):
         }
         if (field.kind === 'select' && !field.options?.includes(value)) throw new ApiCallInputError(`${field.label} must be one of ${field.options?.join(', ')}`)
         if (field.in === 'path') {
-            path = path.replace(`:${field.name}`, encodeURIComponent(value))
+            path = path.replace(`{${field.name}}`, encodeURIComponent(value))
         } else if (field.kind === 'integer') {
             const number = Number(value)
             if (!Number.isInteger(number)) throw new ApiCallInputError(`${field.label} must be a whole number`)

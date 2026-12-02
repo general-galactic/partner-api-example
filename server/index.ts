@@ -1,10 +1,12 @@
 import express from 'express'
 import session from 'express-session'
-import { checkState, startAuthorization, type PendingAuthorization } from './authorization.js'
+import { checkState, startAuthorization } from './authorization.js'
 import { loadConfig } from './config.js'
-import type { ConnectionStatus, LastResult, LinkedAccount, WebhookStatus } from './api-types.js'
-import { API_CALLS, ApiCallInputError, buildApiRequest } from './api-calls.js'
+import type { ConnectionStatus, WebhookStatus } from './api-types.js'
 import { CrystalApiError, CrystalClient } from './crystal.js'
+import { openDatabase } from './db/Database.js'
+import { poolRoutes } from './pools.js'
+import { CrystalCaller, handle, type CrystalConnection } from './session.js'
 import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
 
 /**
@@ -13,30 +15,10 @@ import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from
  * Keep here, never in the browser: the client secret, the PKCE code verifier, the state, and the tokens.
  */
 
-/**
- * A linked Crystal account. A real integration stores this in its database, per (your user, link_id), not in a
- * session: a user can link more than one Crystal account, and background jobs need the tokens. Refresh tokens rotate:
- * save the new one every time you refresh.
- */
-type CrystalConnection = {
-    linkId: string
-    accessToken: string
-    accessTokenExpiresAt: number
-    refreshToken: string
-    scopes: string[]
-    account?: LinkedAccount
-}
-
-declare module 'express-session' {
-    interface SessionData {
-        pendingAuthorization: PendingAuthorization
-        connection: CrystalConnection
-        lastResult: LastResult
-    }
-}
-
 const config = loadConfig()
 const crystal = new CrystalClient(config)
+const caller = new CrystalCaller(crystal)
+const db = await openDatabase(config.database)
 const app = express()
 
 app.set('trust proxy', 1)
@@ -126,87 +108,46 @@ app.post('/api/crystal/disconnect', async (req, res) => {
         } catch (e) {
             console.error('Revoke failed (forgetting the tokens anyway):', e)
         }
+        // Crystal stops sharing the pools: forget which of yours were linked through this link
+        await db.clearLink(connection.linkId)
     }
     delete req.session.connection
     res.status(204).end()
 })
 
-/** Refresh this long before the access token expires, so it doesn't expire on the way to Crystal */
-const ACCESS_TOKEN_MARGIN_MS = 60_000
+/** The API calls card (server/api-calls.ts). Answers with the whole exchange, whatever Crystal's status. */
+app.post('/api/crystal/calls/:callId', express.json(), handle(async (req, res) => {
+    const values = (req.body as { values?: Record<string, unknown> } | undefined)?.values ?? {}
+    res.json(await caller.call(req, String(req.params.callId), values))
+}))
 
-/**
- * An access token that's good for at least a minute, refreshing it if needed. A real integration refreshes from one
- * place, under a lock shared by all its servers: two refreshes with the same refresh token look like theft to Crystal,
- * which then revokes the link.
- */
-async function accessToken(req: express.Request, connection: CrystalConnection): Promise<string> {
-    if (connection.accessTokenExpiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) return connection.accessToken
-    const tokens = await crystal.refresh(connection.refreshToken)
-    connection.accessToken = tokens.access_token
-    connection.accessTokenExpiresAt = Date.now() + tokens.expires_in * 1000
-    connection.refreshToken = tokens.refresh_token
-    connection.scopes = tokens.scope
-    req.session.connection = connection
-    // Save the new refresh token before using the new access token: the old refresh token no longer works
-    await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error as Error) : resolve()))
-    return connection.accessToken
-}
-
-/** The page's API calls (server/api-calls.ts). Answers with the whole exchange, whatever Crystal's status. */
-app.post('/api/crystal/calls/:callId', express.json(), async (req, res) => {
-    const call = API_CALLS.find(c => c.id === req.params.callId)
-    if (!call) {
-        res.status(404).json({ error: 'Unknown call' })
-        return
-    }
-    const { connection } = req.session
-    if (!connection) {
-        res.status(401).json({ error: 'Link a Crystal account first' })
-        return
-    }
-
-    let request: ReturnType<typeof buildApiRequest>
-    try {
-        request = buildApiRequest(call, (req.body as { values?: Record<string, unknown> } | undefined)?.values ?? {})
-    } catch (e) {
-        if (!(e instanceof ApiCallInputError)) throw e
-        res.status(400).json({ error: e.message })
-        return
-    }
-
-    let token: string
-    try {
-        token = await accessToken(req, connection)
-    } catch (e) {
-        if (e instanceof CrystalApiError && e.code === 'invalid_grant') {
-            // The link was revoked, or needs the account owner to approve it again: link again
-            delete req.session.connection
-            res.status(401).json({ error: `Crystal no longer accepts this link's refresh token (${e.message}). Link again.` })
-            return
-        }
-        throw e
-    }
-    res.json(await crystal.call(call.method, request.path, token, request.body))
-})
+/** Your pools, and linking them to Crystal pools (server/pools.ts) */
+app.use('/api/pools', poolRoutes(db, caller))
 
 /**
  * Handles a verified, new webhook event. Called once per event, after duplicates are skipped. Keep it fast: a real
  * integration saves the event or queues a job here, and does the slow work (like calling the API for the latest
  * readings) afterwards.
  */
-function handleWebhookEvent(event: CrystalWebhookEvent): void {
+async function handleWebhookEvent(event: CrystalWebhookEvent): Promise<void> {
+    const data = (typeof event.data === 'object' && event.data !== null ? event.data : {}) as { linkId?: unknown, externalId?: unknown }
     switch (event.type) {
         case 'vessel.status_changed':
             // A pool you mapped (PUT /v1/vessels/:publicVesselId/externalId) has a new water status
             console.log('Webhook: a pool\'s status changed', event)
             break
         case 'vessel.unlinked':
-            // The pool is no longer shared with you: stop showing its data
+            // The pool is no longer shared with you: forget the link. data.externalId is your pool's ID.
             console.log('Webhook: a pool was unlinked', event)
+            if (typeof data.externalId === 'string') {
+                const pool = await db.getPool(data.externalId)
+                if (pool?.crystal && pool.crystal.linkId === data.linkId) await db.setPoolLink(pool.id, null)
+            }
             break
         case 'partner.revoked':
-            // The account owner disconnected your app: mark the link disconnected and ask the user to link again
+            // The account owner disconnected your app: forget its pools' links, and ask the user to link again
             console.log('Webhook: access was revoked', event)
+            if (typeof data.linkId === 'string') await db.clearLink(data.linkId)
             break
         case 'webhook.test':
             // Sent from Crystal to check your receiver. Nothing to do: answering 2xx is the test.
@@ -219,7 +160,10 @@ function handleWebhookEvent(event: CrystalWebhookEvent): void {
 }
 
 const WEBHOOK_PATH = '/api/webhooks/crystal'
-const webhooks = new WebhookReceiver(config.webhookSecrets, handleWebhookEvent)
+const webhooks = new WebhookReceiver(config.webhookSecrets, event => {
+    // Answered already (2xx); errors here are this example's, not Crystal's to retry
+    handleWebhookEvent(event).catch((e: unknown) => console.error('Handling a webhook failed:', e))
+})
 /** How long `slow` waits before answering: longer than Crystal waits for an answer */
 const SLOW_RESPONSE_MS = 15_000
 
@@ -270,5 +214,5 @@ app.put('/api/webhooks/test-response', express.json(), (req, res) => {
 })
 
 app.listen(config.port, () => {
-    console.log(`Example partner server on http://localhost:${config.port} (open ${config.appUrl})`)
+    console.log(`Example partner server on http://localhost:${config.port} (open ${config.appUrl}), storing pools in ${db.kind}`)
 })

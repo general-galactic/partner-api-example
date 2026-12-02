@@ -47,6 +47,42 @@ If you work on Crystal itself: with crystal-api checked out next to this repo, `
 | `npm run typecheck` | `vue-tsc` |
 | `npm run build` | Type check, then build the Vue app into `dist/` |
 
+## Webhooks
+
+Crystal can POST an event to your server when something changes, for example when a pool you mapped gets a new water status. The receiver is in [`server/webhooks.ts`](server/webhooks.ts), and its route and event handler are in [`server/index.ts`](server/index.ts).
+
+Crystal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec, so any Standard Webhooks library can verify its requests. This example uses the [`standardwebhooks`](https://www.npmjs.com/package/standardwebhooks) npm package. Every request has these headers:
+
+| Header | |
+| --- | --- |
+| `webhook-id` | The event's ID. It's the same on every retry, so use it to skip duplicates. |
+| `webhook-timestamp` | When it was sent (Unix seconds). Libraries reject requests more than 5 minutes old. |
+| `webhook-signature` | `v1,<base64 HMAC-SHA256>`. While Crystal is rotating your key, it holds two signatures separated by a space, one for each key. Either one verifying is enough. |
+
+Your receiver should:
+
+- **Verify against the raw body.** The signature covers the exact bytes Crystal sent, so verify before parsing. Re-serialized JSON won't match.
+- **Answer 2xx quickly.** Save the event or queue a job, and do the slow work afterwards. Crystal waits only a few seconds for an answer.
+- **Expect retries.** Crystal retries anything other than a 2xx with growing delays: a 5xx, a timeout, even a redirect. So you can get one event more than once. Skip duplicates by `webhook-id`.
+- **Answer 410 Gone only when you mean it.** It tells Crystal to stop sending events for that link until it's used again.
+- **Accept event types you don't know** with a 2xx, and ignore them. Crystal may add new ones.
+
+To check your receiver, ask Crystal to send a `webhook.test` event. It's signed like every other event, and isn't about a linked account.
+
+### Trying it locally
+
+Crystal needs a public HTTPS URL, so put a tunnel in front of the example's server. For example, with [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
+
+```sh
+cloudflared tunnel --url http://localhost:5191
+```
+
+1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. Crystal gives you a signing key (`whsec_…`).
+2. Put the key in `.env` as `CRYSTAL_WEBHOOK_SECRET` and restart `npm run dev`. While you switch to a new key, list both, separated by a space.
+3. The **Webhooks** card on http://localhost:5190 shows each request: whether it verified, how many signatures it had, and its payload.
+
+The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it.
+
 ## What a real integration should do differently
 
 This example keeps things in memory so it's easy to read. In production:
@@ -56,4 +92,5 @@ This example keeps things in memory so it's easy to read. In production:
 - **Keep state unguessable, single use, short lived and tied to the user's session.** Never put account IDs or anything meaningful in it. Otherwise someone can attach their Crystal account to your user's account.
 - **Use a real session store** (Redis, your database), not express-session's default MemoryStore.
 - **Only ask for the scopes you use.**
+- **Keep handled webhook IDs in your database,** not in memory, so duplicates are skipped across restarts and servers.
 - **Handle `reauth_required`.** If a link needs re-approval, mark it disconnected and ask the user to link again. Don't retry automatically.

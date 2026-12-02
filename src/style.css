@@ -68,3 +68,18 @@ body { margin: 0; background: var(--bg); }
 .calls { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .calls li { display: flex; flex-direction: column; }
 .calls code { font-size: 13px; }
+
+.field { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.field select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+
+.deliveries { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.delivery { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.delivery-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.delivery-meta { font-size: 13px; }
+.delivery pre { margin: 8px 0 0; font-size: 12px; overflow-x: auto; }
+.delivery pre.request { white-space: pre-wrap; word-break: break-all; }
+.delivery p { margin: 4px 0 0; }
+.chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.chip-success { background: var(--success-bg); color: var(--success); }
+.chip-warning { background: var(--warning-bg); color: var(--warning); }
+.chip-error { background: var(--error-bg); color: var(--error); }

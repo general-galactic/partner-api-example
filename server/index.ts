@@ -2,8 +2,9 @@ import express from 'express'
 import session from 'express-session'
 import { checkState, startAuthorization, type PendingAuthorization } from './authorization.js'
 import { loadConfig } from './config.js'
-import type { ConnectionStatus, LastResult, LinkedAccount } from './api-types.js'
+import type { ConnectionStatus, LastResult, LinkedAccount, WebhookStatus } from './api-types.js'
 import { CrystalApiError, CrystalClient } from './crystal.js'
+import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
 
 /**
  * The example partner's backend. The browser only talks to this server; this server talks to Crystal.
@@ -126,6 +127,86 @@ app.post('/api/crystal/disconnect', async (req, res) => {
         }
     }
     delete req.session.connection
+    res.status(204).end()
+})
+
+/**
+ * Handles a verified, new webhook event. Called once per event, after duplicates are skipped. Keep it fast: a real
+ * integration saves the event or queues a job here, and does the slow work (like calling the API for the latest
+ * readings) afterwards.
+ */
+function handleWebhookEvent(event: CrystalWebhookEvent): void {
+    switch (event.type) {
+        case 'vessel.status_changed':
+            // A pool you mapped (PUT /v1/vessels/:publicVesselId/externalId) has a new water status
+            console.log('Webhook: a pool\'s status changed', event)
+            break
+        case 'vessel.unlinked':
+            // The pool is no longer shared with you: stop showing its data
+            console.log('Webhook: a pool was unlinked', event)
+            break
+        case 'partner.revoked':
+            // The account owner disconnected your app: mark the link disconnected and ask the user to link again
+            console.log('Webhook: access was revoked', event)
+            break
+        case 'webhook.test':
+            // Sent from Crystal to check your receiver. Nothing to do: answering 2xx is the test.
+            console.log('Webhook: test event received', event)
+            break
+        default:
+            // Crystal may add event types. Accept them (answer 2xx) and ignore them.
+            console.log(`Webhook: ignoring ${event.type}`)
+    }
+}
+
+const WEBHOOK_PATH = '/api/webhooks/crystal'
+const webhooks = new WebhookReceiver(config.webhookSecrets, handleWebhookEvent)
+/** How long `slow` waits before answering: longer than Crystal waits for an answer */
+const SLOW_RESPONSE_MS = 15_000
+
+/**
+ * Crystal's webhooks. Crystal POSTs from the internet, so this needs a public HTTPS URL (see the README).
+ * express.raw keeps the exact bytes: the signature covers the body as sent, not as re-serialized.
+ */
+app.post(WEBHOOK_PATH, express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+    // trust proxy (above) makes req.protocol and the host the public ones when behind a tunnel or load balancer
+    const delivery = webhooks.receive(body, req.headers, { method: req.method, url: `${req.protocol}://${req.get('host')}${req.originalUrl}` })
+    if (!delivery.verified) {
+        console.warn(`Webhook rejected (${delivery.status}): ${delivery.error}`)
+    }
+    switch (delivery.response) {
+        case 'slow':
+            setTimeout(() => res.status(delivery.status).end(), SLOW_RESPONSE_MS)
+            return
+        case 'redirect':
+            res.redirect(delivery.status, '/')
+            return
+        default:
+            res.status(delivery.status).end()
+    }
+})
+
+/** The example's page shows recent webhooks. A real integration has nothing like this. */
+app.get('/api/webhooks', (_req, res) => {
+    const status: WebhookStatus = {
+        configured: webhooks.keyCount > 0,
+        keyCount: webhooks.keyCount,
+        path: WEBHOOK_PATH,
+        testResponse: webhooks.testResponse,
+        deliveries: webhooks.deliveries,
+    }
+    res.json(status)
+})
+
+/** Testing: choose how the webhook endpoint answers, to see how Crystal retries and pauses. */
+app.put('/api/webhooks/test-response', express.json(), (req, res) => {
+    const response: unknown = (req.body as { response?: unknown } | undefined)?.response
+    if (!isWebhookTestResponse(response)) {
+        res.status(400).json({ error: 'response must be ok, error, gone, slow or redirect' })
+        return
+    }
+    webhooks.testResponse = response
     res.status(204).end()
 })
 

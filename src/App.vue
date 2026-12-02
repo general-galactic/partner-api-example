@@ -4,6 +4,7 @@ import type { ConnectionStatus } from '../server/api-types.js'
 import { connectUrl, disconnect, getStatus } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
 import ResultBanner from './components/ResultBanner.vue'
+import WebhookLog from './components/WebhookLog.vue'
 
 const status = ref<ConnectionStatus>()
 const loadError = ref<string>()
@@ -64,5 +65,7 @@ onMounted(load)
     </section>
 
     <ApiDemo :connected="status?.connected ?? false" />
+
+    <WebhookLog />
   </main>
 </template>

@@ -1,3 +1,5 @@
+import { parseWebhookSecrets } from './webhooks.js'
+
 /** Settings from .env (see .env.example). */
 export type Config = {
     crystalApiUrl: string
@@ -6,6 +8,8 @@ export type Config = {
     appUrl: string
     sessionSecret: string
     port: number
+    /** Your webhook signing keys (whsec_…). Empty until you set CRYSTAL_WEBHOOK_SECRET. */
+    webhookSecrets: string[]
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -23,6 +27,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         appUrl: required('APP_URL').replace(/\/$/, ''),
         sessionSecret: required('SESSION_SECRET'),
         port: Number(env.PORT ?? 5191),
+        webhookSecrets: parseWebhookSecrets(env.CRYSTAL_WEBHOOK_SECRET),
     }
     if (missing.length > 0) {
         throw new Error(`Missing ${missing.join(', ')}. Copy .env.example to .env and fill it in.`)

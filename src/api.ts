@@ -67,6 +67,20 @@ export async function setWebhookSecrets(secrets: string): Promise<void> {
     }
 }
 
+/**
+ * Called when this app's server answers 401: the session has no Crystal link anymore (the server restarted, which
+ * forgets sessions and settings, or Crystal stopped accepting the link). The page reloads its status so it doesn't keep
+ * showing a link that's gone.
+ */
+let linkLostListener: (() => void) | undefined
+export function onLinkLost(listener: () => void): void {
+    linkLostListener = listener
+}
+
+function checkLinkLost(response: Response): void {
+    if (response.status === 401) linkLostListener?.()
+}
+
 /** Asks this app's server to make a Partner API call (server/api-calls.ts) with the stored access token. */
 export async function callApi(callId: string, values: Record<string, string>): Promise<ApiExchange> {
     const response = await fetch(`/api/crystal/calls/${callId}`, {
@@ -74,6 +88,7 @@ export async function callApi(callId: string, values: Record<string, string>): P
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ values }),
     })
+    checkLinkLost(response)
     const body = await response.json().catch(() => undefined) as ApiExchange | { error?: string } | undefined
     if (!response.ok) throw new Error((body as { error?: string } | undefined)?.error ?? `POST /api/crystal/calls/${callId} returned ${response.status}`)
     return body as ApiExchange
@@ -112,6 +127,7 @@ async function send<T = void>(method: string, url: string, body?: unknown): Prom
         headers: body === undefined ? {} : { 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
     })
+    checkLinkLost(response)
     const result = await response.json().catch(() => undefined) as unknown
     if (!response.ok) throw new Error((result as { error?: string } | undefined)?.error ?? `${method} ${url} returned ${response.status}`)
     return result as T

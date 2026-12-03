@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { ConnectionStatus } from '../server/api-types.js'
-import { connectUrl, disconnect, getStatus } from './api.js'
+import { connectUrl, disconnect, getStatus, onLinkLost } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
 import ClientCredentials from './components/ClientCredentials.vue'
 import PoolsCard from './components/PoolsCard.vue'
@@ -58,6 +58,7 @@ function onHashChange() {
 
 onMounted(() => {
     void load()
+    onLinkLost(() => void load())
     window.addEventListener('hashchange', onHashChange)
 })
 onUnmounted(() => window.removeEventListener('hashchange', onHashChange))

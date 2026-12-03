@@ -66,7 +66,12 @@ export class CrystalCaller {
             throw e
         }
         const token = await this.accessToken(req, connection)
-        return this.crystal.call(call.method, request.path, token, request.body)
+        const exchange = await this.crystal.call(call.method, request.path, token, request.body)
+        // Crystal can reject an access token before it expires (e.g. its signing key changed). Its answer says to
+        // refresh and retry, so do that once.
+        if (errorCode(exchange) !== 'invalid_token') return exchange
+        const refreshed = await this.accessToken(req, connection, { force: true })
+        return this.crystal.call(call.method, request.path, refreshed, request.body)
     }
 
     /**
@@ -74,8 +79,8 @@ export class CrystalCaller {
      * one place, under a lock shared by all its servers: two refreshes with the same refresh token look like theft to
      * Crystal, which then revokes the link.
      */
-    private async accessToken(req: express.Request, connection: CrystalConnection): Promise<string> {
-        if (connection.accessTokenExpiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) return connection.accessToken
+    private async accessToken(req: express.Request, connection: CrystalConnection, options: { force?: boolean } = {}): Promise<string> {
+        if (!options.force && connection.accessTokenExpiresAt - ACCESS_TOKEN_MARGIN_MS > Date.now()) return connection.accessToken
         let tokens
         try {
             tokens = await this.crystal.refresh(connection.refreshToken)
@@ -95,6 +100,17 @@ export class CrystalCaller {
         // Save the new refresh token before using the new access token: the old refresh token no longer works
         await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error as Error) : resolve()))
         return connection.accessToken
+    }
+}
+
+/** The Partner API's error code ({ error: { code } }) in a 401 answer, if there is one */
+function errorCode(exchange: ApiExchange): string | undefined {
+    if (exchange.response?.status !== 401) return undefined
+    try {
+        const code = (JSON.parse(exchange.response.body) as { error?: { code?: unknown } }).error?.code
+        return typeof code === 'string' ? code : undefined
+    } catch {
+        return undefined
     }
 }
 

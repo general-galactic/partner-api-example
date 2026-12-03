@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from '../server/webhooks.js'
+import { InvalidWebhookSecretError, parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from '../server/webhooks.js'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 const newKey = () => `whsec_${randomBytes(32).toString('base64')}`
@@ -144,10 +144,48 @@ describe('WebhookReceiver', () => {
     })
 })
 
+describe('WebhookReceiver.clearDeliveries', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('empties the list but still skips duplicates', () => {
+        const key = newKey()
+        const { receiver: webhooks, events } = receiver([key])
+        const { body, headers } = request([key])
+
+        webhooks.receive(body, headers)
+        webhooks.clearDeliveries()
+        expect(webhooks.deliveries).toEqual([])
+
+        expect(webhooks.receive(body, headers)).toMatchObject({ verified: true, duplicate: true })
+        expect(webhooks.deliveries).toHaveLength(1)
+        expect(events).toHaveLength(1)
+    })
+})
+
 describe('WebhookReceiver key hints', () => {
     it('shows only the last 4 characters of each key', () => {
         const webhooks = new WebhookReceiver(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD'], () => {})
         expect(webhooks.keyHints).toEqual(['LaSw', 'b7oD'])
+    })
+})
+
+describe('WebhookReceiver.setSecrets', () => {
+    it('replaces the keys, and keeps the old ones when a new one is invalid', () => {
+        const webhooks = new WebhookReceiver([], () => {})
+        expect(webhooks.keyCount).toBe(0)
+        webhooks.setSecrets(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'])
+        expect(webhooks.keyHints).toEqual(['LaSw'])
+        expect(() => webhooks.setSecrets(['not a key!'])).toThrow(InvalidWebhookSecretError)
+        expect(() => webhooks.setSecrets(['bogus'])).toThrow(InvalidWebhookSecretError)
+        expect(() => webhooks.setSecrets(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'whsec_'])).toThrow(InvalidWebhookSecretError)
+        expect(webhooks.keyHints).toEqual(['LaSw'])
+        webhooks.setSecrets([])
+        expect(webhooks.keyCount).toBe(0)
     })
 })
 

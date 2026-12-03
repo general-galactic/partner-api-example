@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import type { ConnectionStatus } from '../server/api-types.js'
 import { connectUrl, disconnect, getStatus } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
+import ClientCredentials from './components/ClientCredentials.vue'
 import PoolsCard from './components/PoolsCard.vue'
 import ResultBanner from './components/ResultBanner.vue'
 import WebhookLog from './components/WebhookLog.vue'
@@ -74,6 +75,7 @@ onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
 
     <section class="card">
       <h2>Crystal</h2>
+      <ClientCredentials v-if="status" :status="status" @changed="load" />
       <template v-if="status?.connected">
         <p class="connected">
           <span class="dot" aria-hidden="true" />
@@ -85,7 +87,7 @@ onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
           Disconnect
         </button>
       </template>
-      <template v-else-if="status">
+      <template v-else-if="status?.clientId">
         <p class="muted">
           Link your Crystal account to see your pools' water status here. You'll log in to Crystal, pick the account to
           connect, and approve access.

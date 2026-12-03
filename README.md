@@ -31,13 +31,13 @@ You need Node 24 and a Crystal client ID and secret whose registered redirect UR
 
 ```sh
 npm install
-cp .env.example .env   # then fill in CRYSTAL_CLIENT_ID, CRYSTAL_CLIENT_SECRET and SESSION_SECRET
+cp .env.example .env   # then set SESSION_SECRET
 npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
-Open http://localhost:5190 and click **Link Crystal account**.
+Open http://localhost:5190, enter the Partner API URL and your client ID and secret in the **Crystal** card, and click **Link Crystal account**. The server keeps them in memory only, so enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
 
-If you work on Crystal itself: with crystal-api checked out next to this repo, `npm run oauth:test-partner -- setup --example` in `crystal-api/crystal-partner-api/server` registers this app with your local Partner API and writes `.env` for you.
+If you work on Crystal itself: with crystal-api checked out next to this repo, `npm run oauth:test-partner -- setup --example` in `crystal-api/crystal-partner-api/server` registers this app with your local Partner API and prints its client ID and secret.
 
 | Script | |
 | --- | --- |
@@ -106,14 +106,16 @@ To check your receiver, ask Crystal to send a `webhook.test` event. It's signed 
 
 ### Trying it locally
 
-Crystal needs a public HTTPS URL, so put a tunnel in front of the example's server. For example, with [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
+Crystal needs a public HTTPS URL, so put a tunnel in front of the example's server. For example, with [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) or [ngrok](https://ngrok.com/docs/getting-started/):
 
 ```sh
 cloudflared tunnel --url http://localhost:5191
+# or
+ngrok http 5191
 ```
 
-1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Webhooks** tab shows it, with a Copy button: it finds a running cloudflared quick tunnel by itself (through cloudflared's local metrics on port 20241). For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
-2. Put the key in `.env` as `CRYSTAL_WEBHOOK_SECRET` and restart `npm run dev`. While you switch to a new key, list both, separated by a space.
+1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Webhooks** tab shows it, with a Copy button: it finds a running ngrok tunnel to port 5191 (through the ngrok agent's local API on port 4040) or a cloudflared quick tunnel (through cloudflared's local metrics on port 20241) by itself. For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
+2. Paste the key into **Webhook secret** on the **Webhooks** tab and save. While you switch to a new key, enter both, separated by a space. The server keeps the key in memory only, so enter it again after a restart. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
 3. The **Webhooks** card on http://localhost:5190 shows each request: whether it verified, how many signatures it had, and its payload.
 
 The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it.

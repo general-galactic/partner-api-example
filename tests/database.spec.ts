@@ -75,7 +75,7 @@ describe.each(configs)('$name database', ({ config }) => {
 })
 
 describe('tunnel detection config', () => {
-    const base = { CRYSTAL_API_URL: 'x', CRYSTAL_CLIENT_ID: 'x', CRYSTAL_CLIENT_SECRET: 'x', APP_URL: 'x', SESSION_SECRET: 'x' }
+    const base = { APP_URL: 'x', SESSION_SECRET: 'x' }
 
     it('is on by default, and off by default in production', () => {
         expect(loadConfig(base).detectTunnel).toBe(true)
@@ -90,7 +90,7 @@ describe('tunnel detection config', () => {
 })
 
 describe('database config', () => {
-    const base = { CRYSTAL_API_URL: 'x', CRYSTAL_CLIENT_ID: 'x', CRYSTAL_CLIENT_SECRET: 'x', APP_URL: 'x', SESSION_SECRET: 'x' }
+    const base = { APP_URL: 'x', SESSION_SECRET: 'x' }
 
     it('defaults to memory', () => {
         expect(loadConfig(base).database).toEqual({ kind: 'memory' })

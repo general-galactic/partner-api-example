@@ -10,6 +10,9 @@ import { CrystalApiError, type CrystalClient } from './crystal.js'
  * save the new one every time you refresh.
  */
 export type CrystalConnection = {
+    /** The Partner API and client ID the tokens were issued by and to. They only work there, with that client. */
+    apiUrl: string
+    clientId: string
     linkId: string
     accessToken: string
     accessTokenExpiresAt: number

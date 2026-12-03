@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../server/config.js'
-import { CrystalApiError, CrystalClient } from '../server/crystal.js'
+import { CrystalApiError, CrystalClient, MissingCredentialsError, normalizeApiUrl } from '../server/crystal.js'
 
 const config = loadConfig({
-    CRYSTAL_API_URL: 'http://crystal.test/',
-    CRYSTAL_CLIENT_ID: 'client-1',
-    CRYSTAL_CLIENT_SECRET: 'secret-1',
     APP_URL: 'http://localhost:5190',
     SESSION_SECRET: 'x',
 })
 const client = new CrystalClient(config)
+client.setSettings({ apiUrl: 'http://crystal.test', clientId: 'client-1', clientSecret: 'secret-1' })
 
 afterEach(() => {
     vi.unstubAllGlobals()
@@ -59,8 +57,29 @@ describe('CrystalClient', () => {
         await expect(client.getLink('t')).rejects.toBeInstanceOf(CrystalApiError)
     })
 
+    it('needs a client ID and secret before linking or calling the token endpoint', async () => {
+        const fresh = new CrystalClient(config)
+        expect(fresh.clientId).toBeUndefined()
+        expect(() => fresh.authorizeUrl('s', 'c')).toThrow(MissingCredentialsError)
+        await expect(fresh.refresh('r')).rejects.toBeInstanceOf(MissingCredentialsError)
+        fresh.setSettings({ apiUrl: 'https://crystal.test', clientId: 'client-2', clientSecret: 'secret-abcd' })
+        expect(fresh.clientId).toBe('client-2')
+        expect(fresh.clientSecretHint).toBe('abcd')
+        fresh.setSettings(undefined)
+        expect(fresh.clientId).toBeUndefined()
+    })
+
+    it('reads a Partner API URL as typed', () => {
+        expect(normalizeApiUrl(' https://crystal.test/ ')).toBe('https://crystal.test')
+        expect(normalizeApiUrl('http://localhost:8083')).toBe('http://localhost:8083')
+        expect(normalizeApiUrl('https://example.test/partner/?x=1#y')).toBe('https://example.test/partner')
+        expect(normalizeApiUrl('crystal.test')).toBeUndefined()
+        expect(normalizeApiUrl('ftp://crystal.test')).toBeUndefined()
+        expect(normalizeApiUrl('')).toBeUndefined()
+    })
+
     it('says which settings are missing', () => {
-        expect(() => loadConfig({})).toThrow('Missing CRYSTAL_API_URL, CRYSTAL_CLIENT_ID, CRYSTAL_CLIENT_SECRET, APP_URL, SESSION_SECRET')
+        expect(() => loadConfig({})).toThrow('Missing APP_URL, SESSION_SECRET')
     })
     it('refreshes with the refresh token and the client secret', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'a2', refresh_token: 'r2' }), { status: 200 }))

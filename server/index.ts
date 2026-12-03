@@ -1,14 +1,14 @@
 import express from 'express'
 import session from 'express-session'
 import { checkState, startAuthorization } from './authorization.js'
-import { loadConfig } from './config.js'
+import { loadConfig, redirectUri } from './config.js'
 import type { ConnectionStatus, WebhookStatus } from './api-types.js'
-import { CrystalApiError, CrystalClient } from './crystal.js'
+import { CrystalApiError, CrystalClient, MissingCredentialsError, normalizeApiUrl } from './crystal.js'
 import { openDatabase } from './db/Database.js'
 import { poolRoutes } from './pools.js'
 import { findPublicUrl } from './publicUrl.js'
 import { CrystalCaller, handle, type CrystalConnection } from './session.js'
-import { isWebhookTestResponse, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
+import { InvalidWebhookSecretError, isWebhookTestResponse, parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from './webhooks.js'
 
 /**
  * The example partner's backend. The browser only talks to this server; this server talks to Crystal.
@@ -32,6 +32,16 @@ app.use(session({
     cookie: { httpOnly: true, sameSite: 'lax', secure: config.appUrl.startsWith('https:') },
 }))
 
+// Tokens only work with the Partner API and client they were issued by: after either changes on the page, forget a
+// link made with the old ones. A real integration has one of each, so it never needs this.
+app.use((req, _res, next) => {
+    const { connection } = req.session
+    if (connection && (connection.apiUrl !== crystal.apiUrl || connection.clientId !== crystal.clientId)) {
+        delete req.session.connection
+    }
+    next()
+})
+
 app.get('/api/status', (req, res) => {
     const { connection, lastResult } = req.session
     delete req.session.lastResult
@@ -40,12 +50,50 @@ app.get('/api/status', (req, res) => {
         account: connection?.account,
         scopes: connection?.scopes,
         lastResult,
+        apiUrl: crystal.apiUrl,
+        clientId: crystal.clientId,
+        clientSecretHint: crystal.clientSecretHint,
+        redirectUri: redirectUri(config),
+        defaultApiUrl: config.crystalApiUrl,
     }
     res.json(status)
 })
 
+/**
+ * Sets the Partner API URL, client ID and secret from the page. They're kept in memory, so they're gone on restart.
+ * Only this example does this: a real integration loads them from its config and secret store.
+ */
+app.put('/api/crystal/credentials', express.json(), (req, res) => {
+    const body = req.body as { apiUrl?: unknown, clientId?: unknown, clientSecret?: unknown } | undefined
+    const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+    const apiUrl = normalizeApiUrl(text(body?.apiUrl))
+    const clientId = text(body?.clientId)
+    const clientSecret = text(body?.clientSecret)
+    if (apiUrl === undefined) {
+        res.status(400).json({ error: 'Enter the Partner API URL, starting with https:// (or http:// locally)' })
+        return
+    }
+    if (clientId === '' || clientSecret === '') {
+        res.status(400).json({ error: 'Enter both the client ID and the client secret' })
+        return
+    }
+    crystal.setSettings({ apiUrl, clientId, clientSecret })
+    res.status(204).end()
+})
+
+/** Forgets the Partner API URL, client ID and secret. Links made with them stop working in this example. */
+app.delete('/api/crystal/credentials', (_req, res) => {
+    crystal.setSettings(undefined)
+    res.status(204).end()
+})
+
 /** Step 1: the "Link" button. Create and remember state + PKCE, then send the browser to Crystal. */
 app.get('/api/crystal/connect', (req, res) => {
+    if (crystal.clientId === undefined) {
+        req.session.lastResult = { kind: 'error', message: new MissingCredentialsError().message }
+        req.session.save(() => res.redirect('/'))
+        return
+    }
     const { codeChallenge, ...pending } = startAuthorization()
     req.session.pendingAuthorization = pending
     req.session.save(() => res.redirect(crystal.authorizeUrl(pending.state, codeChallenge)))
@@ -75,6 +123,8 @@ app.get('/api/crystal/callback', async (req, res) => {
         // Step 3: exchange the code for tokens, server to server
         const tokens = await crystal.exchangeCode(code, pending!.codeVerifier)
         const connection: CrystalConnection = {
+            apiUrl: crystal.apiUrl!,
+            clientId: crystal.clientId!,
             linkId: tokens.link_id,
             accessToken: tokens.access_token,
             accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
@@ -161,7 +211,8 @@ async function handleWebhookEvent(event: CrystalWebhookEvent): Promise<void> {
 }
 
 const WEBHOOK_PATH = '/api/webhooks/crystal'
-const webhooks = new WebhookReceiver(config.webhookSecrets, event => {
+// No key until one is entered on the page (PUT /api/webhooks/secrets). Kept in memory, so it's gone on restart.
+const webhooks = new WebhookReceiver([], event => {
     // Answered already (2xx); errors here are this example's, not Crystal's to retry
     handleWebhookEvent(event).catch((e: unknown) => console.error('Handling a webhook failed:', e))
 })
@@ -193,7 +244,7 @@ app.post(WEBHOOK_PATH, express.raw({ type: '*/*', limit: '1mb' }), (req, res) =>
 
 /** The example's page shows recent webhooks. A real integration has nothing like this. */
 app.get('/api/webhooks', handle(async (_req, res) => {
-    const publicUrl = await findPublicUrl(config.publicUrl, config.detectTunnel)
+    const publicUrl = await findPublicUrl(config.publicUrl, config.detectTunnel, config.port)
     const status: WebhookStatus = {
         configured: webhooks.keyCount > 0,
         keyCount: webhooks.keyCount,
@@ -208,6 +259,32 @@ app.get('/api/webhooks', handle(async (_req, res) => {
     }
     res.json(status)
 }))
+
+/**
+ * Sets the webhook signing keys from the page: one whsec_… key, or two separated by a space while you switch keys. An
+ * empty value clears them. The keys are never sent back, only their last 4 characters.
+ */
+app.put('/api/webhooks/secrets', express.json(), (req, res) => {
+    const value: unknown = (req.body as { secrets?: unknown } | undefined)?.secrets
+    if (typeof value !== 'string') {
+        res.status(400).json({ error: 'secrets must be a string' })
+        return
+    }
+    try {
+        webhooks.setSecrets(parseWebhookSecrets(value))
+    } catch (e) {
+        if (!(e instanceof InvalidWebhookSecretError)) throw e
+        res.status(400).json({ error: e.message })
+        return
+    }
+    res.status(204).end()
+})
+
+/** Empties the page's list of received webhooks */
+app.delete('/api/webhooks/deliveries', (_req, res) => {
+    webhooks.clearDeliveries()
+    res.status(204).end()
+})
 
 /** Testing: choose how the webhook endpoint answers, to see how Crystal retries and pauses. */
 app.put('/api/webhooks/test-response', express.json(), (req, res) => {

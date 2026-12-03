@@ -1,21 +1,17 @@
 import { DATABASE_KINDS, type DatabaseConfig, type DatabaseKind } from './db/Database.js'
-import { parseWebhookSecrets } from './webhooks.js'
 
 /** Settings from .env (see .env.example). */
 export type Config = {
-    crystalApiUrl: string
-    clientId: string
-    clientSecret: string
+    /** Prefills the Partner API URL on the page (CRYSTAL_API_URL). Optional: the URL is entered on the page. */
+    crystalApiUrl?: string
     appUrl: string
     sessionSecret: string
     port: number
-    /** Your webhook signing keys (whsec_…). Empty until you set CRYSTAL_WEBHOOK_SECRET. */
-    webhookSecrets: string[]
     database: DatabaseConfig
-    /** This server's public origin (PUBLIC_URL), for webhooks. Optional: a cloudflared quick tunnel is found without it. */
+    /** This server's public origin (PUBLIC_URL), for webhooks. Optional: an ngrok or cloudflared quick tunnel is found without it. */
     publicUrl?: string
     /**
-     * Look for a cloudflared quick tunnel on this machine to find publicUrl (DETECT_TUNNEL). Only makes sense when
+     * Look for an ngrok or cloudflared quick tunnel on this machine to find publicUrl (DETECT_TUNNEL). Only makes sense when
      * running locally: on by default, off when NODE_ENV=production (npm start).
      */
     detectTunnel: boolean
@@ -30,13 +26,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
 
     const config: Config = {
-        crystalApiUrl: required('CRYSTAL_API_URL').replace(/\/$/, ''),
-        clientId: required('CRYSTAL_CLIENT_ID'),
-        clientSecret: required('CRYSTAL_CLIENT_SECRET'),
+        crystalApiUrl: env.CRYSTAL_API_URL?.replace(/\/$/, '') || undefined,
         appUrl: required('APP_URL').replace(/\/$/, ''),
         sessionSecret: required('SESSION_SECRET'),
         port: Number(env.PORT ?? 5191),
-        webhookSecrets: parseWebhookSecrets(env.CRYSTAL_WEBHOOK_SECRET),
         database: databaseConfig(env, required),
         publicUrl: env.PUBLIC_URL || undefined,
         detectTunnel: booleanSetting(env, 'DETECT_TUNNEL', env.NODE_ENV !== 'production'),

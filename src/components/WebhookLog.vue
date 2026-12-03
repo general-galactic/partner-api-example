@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { WebhookDelivery, WebhookStatus, WebhookTestResponse } from '../../server/api-types.js'
-import { getWebhooks, setWebhookTestResponse } from '../api.js'
+import { clearWebhookDeliveries, getWebhooks, setWebhookSecrets, setWebhookTestResponse } from '../api.js'
 
 const emit = defineEmits<{
     /** How many webhooks this example has received (it keeps the last 50) */
@@ -33,6 +33,30 @@ async function load() {
 
 async function onTestResponse(event: Event) {
     await setWebhookTestResponse((event.target as HTMLSelectElement).value as WebhookTestResponse)
+    await load()
+}
+
+/** The key being typed. Never filled from the server: it only sends back each key's last 4 characters. */
+const secretInput = ref('')
+const secretError = ref<string>()
+const savingSecret = ref(false)
+
+async function saveSecret(value: string) {
+    savingSecret.value = true
+    try {
+        await setWebhookSecrets(value)
+        secretInput.value = ''
+        secretError.value = undefined
+        await load()
+    } catch (e) {
+        secretError.value = e instanceof Error ? e.message : String(e)
+    } finally {
+        savingSecret.value = false
+    }
+}
+
+async function clearDeliveries() {
+    await clearWebhookDeliveries()
     await load()
 }
 
@@ -70,8 +94,16 @@ onUnmounted(() => clearInterval(timer))
           <button type="button" class="button button-secondary" @click="copyUrl">{{ copied ? 'Copied' : 'Copy' }}</button>
         </div>
         <span class="muted delivery-meta">
-          {{ status.publicUrlSource === 'env' ? 'From PUBLIC_URL in .env.' : `From the cloudflared quick tunnel running on this machine. Make sure it points at this server (--url http://localhost:${status.port}).` }}
-          Quick tunnel URLs change every time cloudflared starts: update Crystal when it does.
+          <template v-if="status.publicUrlSource === 'env'">From PUBLIC_URL in .env.</template>
+          <template v-else-if="status.publicUrlSource === 'ngrok'">
+            From the ngrok tunnel to this server (port {{ status.port }}) running on this machine. Free ngrok URLs can
+            change when ngrok restarts: update Crystal when it does.
+          </template>
+          <template v-else>
+            From the cloudflared quick tunnel running on this machine. Make sure it points at this server (--url
+            http://localhost:{{ status.port }}). Quick tunnel URLs change every time cloudflared starts: update Crystal
+            when it does.
+          </template>
         </span>
       </div>
       <div v-else-if="!status.detectTunnel" class="webhook-url">
@@ -86,23 +118,41 @@ onUnmounted(() => clearInterval(timer))
         <div class="copy-row">
           <code>cloudflared tunnel --url http://localhost:{{ status.port }}</code>
         </div>
+        <span class="muted delivery-meta">or</span>
+        <div class="copy-row">
+          <code>ngrok http {{ status.port }}</code>
+        </div>
         <span class="muted delivery-meta">
           This card finds the tunnel's URL by itself once it's running.
-          No cloudflared? <code>brew install cloudflared</code>, or see
-          <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/" target="_blank" rel="noopener">Cloudflare's quick tunnels</a>.
+          See <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/" target="_blank" rel="noopener">Cloudflare's quick tunnels</a>
+          (<code>brew install cloudflared</code>) or <a href="https://ngrok.com/docs/getting-started/" target="_blank" rel="noopener">ngrok</a>.
           Using another tunnel? Set PUBLIC_URL in .env. On a hosted server, set PUBLIC_URL and DETECT_TUNNEL=false.
         </span>
       </div>
-      <p v-if="status.configured" class="muted">
-        Each webhook's signature is checked with the signing key in CRYSTAL_WEBHOOK_SECRET
-        (<template v-for="(hint, index) in status.keyHints" :key="index"><template v-if="index > 0">, then </template><code>whsec_••••{{ hint }}</code></template>).
-        It should match the webhook secret Crystal shows for your app.
-        <template v-if="status.keyCount > 1">Either key verifies, so you can switch to a new one without failed checks.</template>
+      <!-- Set: show which key, with Clear. Not set: the input and Save. -->
+      <div v-if="status.configured" class="webhook-secret">
+        <span>Webhook secret</span>
+        <span class="secret-hints">
+          <template v-for="(hint, index) in status.keyHints" :key="index"><template v-if="index > 0">, </template><code>whsec_••••{{ hint }}</code></template>
+        </span>
+        <button type="button" class="button button-secondary" :disabled="savingSecret" @click="saveSecret('')">Clear</button>
+        <p v-if="secretError" class="banner banner-error">{{ secretError }}</p>
+      </div>
+      <form v-else class="webhook-secret" @submit.prevent="saveSecret(secretInput)">
+        <label class="field">
+          <span>Webhook secret</span>
+          <input v-model="secretInput" type="password" autocomplete="off" spellcheck="false" placeholder="whsec_…">
+        </label>
+        <button type="submit" class="button button-primary" :disabled="savingSecret || secretInput.trim() === ''">Save</button>
+        <p v-if="secretError" class="banner banner-error">{{ secretError }}</p>
+      </form>
+      <p v-if="status.keyCount > 1" class="muted">Either key verifies, so you can switch to a new one without failed checks.</p>
+      <p v-if="!status.configured" class="banner banner-warning">
+        No webhook secret yet, so every webhook is rejected (503). Paste your webhook secret from Crystal (whsec_…) above.
+        While you switch to a new key, enter both, separated by a space.
       </p>
-      <p v-else class="banner banner-warning">
-        CRYSTAL_WEBHOOK_SECRET isn't set, so every webhook is rejected (503). Put your webhook secret from Crystal
-        (whsec_…) in .env, then restart the server.
-      </p>
+
+      <hr class="divider">
 
       <label class="field">
         <span>Answer with</span>
@@ -111,6 +161,10 @@ onUnmounted(() => clearInterval(timer))
         </select>
       </label>
 
+      <div v-if="status.deliveries.length > 0" class="deliveries-head">
+        <span class="muted">Received ({{ status.deliveries.length }}, newest first)</span>
+        <button type="button" class="button button-secondary" @click="clearDeliveries">Clear list</button>
+      </div>
       <p v-if="status.deliveries.length === 0" class="muted">Nothing received yet.</p>
       <ul v-else class="deliveries">
         <li v-for="(delivery, index) in status.deliveries" :key="`${delivery.receivedAt}-${index}`" class="delivery">

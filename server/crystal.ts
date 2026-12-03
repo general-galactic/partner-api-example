@@ -13,15 +13,69 @@ export class CrystalApiError extends Error {
     }
 }
 
+/** Which Crystal Partner API to use, and your app's client ID and secret there */
+export type CrystalAppSettings = {
+    /** The Partner API's base URL, without a trailing slash, e.g. https://partner-api.example.com */
+    apiUrl: string
+    clientId: string
+    clientSecret: string
+}
+
+/** Thrown when a call needs the Partner API URL, client ID and secret and none have been entered yet */
+export class MissingCredentialsError extends Error {
+    constructor() {
+        super('Enter the Partner API URL and your client ID and secret first')
+    }
+}
+
+/**
+ * A Partner API base URL as typed: http(s) only, trimmed, without a trailing slash, query or fragment. Undefined if
+ * it isn't one.
+ */
+export function normalizeApiUrl(value: string): string | undefined {
+    let url: URL
+    try {
+        url = new URL(value.trim())
+    } catch {
+        return undefined
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
+}
+
 /** Calls to the Crystal Partner API. Runs on the server only: it uses the client secret. */
 export class CrystalClient {
+    /**
+     * Entered on the example's page and kept in memory, so a hosted copy can be pointed at any Partner API and app. A
+     * real integration loads them from its config and secret store at startup, and never lets a browser set them.
+     */
+    private settings?: CrystalAppSettings
+
     constructor(private readonly config: Config) {}
+
+    get apiUrl(): string | undefined {
+        return this.settings?.apiUrl
+    }
+
+    get clientId(): string | undefined {
+        return this.settings?.clientId
+    }
+
+    /** The last 4 characters of the secret, to tell secrets apart without showing them */
+    get clientSecretHint(): string | undefined {
+        return this.settings?.clientSecret.slice(-4)
+    }
+
+    /** Replaces the Partner API URL, client ID and secret, or forgets them (undefined) */
+    setSettings(settings: CrystalAppSettings | undefined): void {
+        this.settings = settings && { ...settings }
+    }
 
     /** Where to send the user's browser to link their Crystal account. */
     authorizeUrl(state: string, codeChallenge: string): string {
-        const url = new URL(`${this.config.crystalApiUrl}/v1/oauth/authorize`)
+        const url = new URL(`${this.requireSettings().apiUrl}/v1/oauth/authorize`)
         url.search = new URLSearchParams({
-            client_id: this.config.clientId,
+            client_id: this.requireSettings().clientId,
             redirect_uri: redirectUri(this.config),
             response_type: 'code',
             scope: requestedScopes.join(' '),
@@ -38,8 +92,7 @@ export class CrystalClient {
             grant_type: 'authorization_code',
             code,
             redirect_uri: redirectUri(this.config),
-            client_id: this.config.clientId,
-            client_secret: this.config.clientSecret,
+            ...this.credentialFields(),
             code_verifier: codeVerifier,
         })
     }
@@ -52,8 +105,7 @@ export class CrystalClient {
         return this.post<TokenResponse>('/v1/oauth/token', {
             grant_type: 'refresh_token',
             refresh_token: refreshToken,
-            client_id: this.config.clientId,
-            client_secret: this.config.clientSecret,
+            ...this.credentialFields(),
         })
     }
 
@@ -62,7 +114,7 @@ export class CrystalClient {
      * example's page can show both. A real integration would check the status and parse the body instead.
      */
     async call(method: string, path: string, accessToken: string, body?: Record<string, unknown>): Promise<ApiExchange> {
-        const url = `${this.config.crystalApiUrl}${path}`
+        const url = `${this.requireSettings().apiUrl}${path}`
         const headers: Record<string, string> = {
             Accept: 'application/json',
             'Accept-Language': 'en-US',
@@ -98,9 +150,18 @@ export class CrystalClient {
     async revoke(refreshToken: string): Promise<void> {
         await this.post('/v1/oauth/revoke', {
             token: refreshToken,
-            client_id: this.config.clientId,
-            client_secret: this.config.clientSecret,
+            ...this.credentialFields(),
         })
+    }
+
+    private requireSettings(): CrystalAppSettings {
+        if (!this.settings) throw new MissingCredentialsError()
+        return this.settings
+    }
+
+    private credentialFields(): { client_id: string, client_secret: string } {
+        const { clientId, clientSecret } = this.requireSettings()
+        return { client_id: clientId, client_secret: clientSecret }
     }
 
     private async post<T>(path: string, form: Record<string, string>): Promise<T> {
@@ -112,7 +173,7 @@ export class CrystalClient {
     }
 
     private async request<T>(path: string, init: RequestInit): Promise<T> {
-        const response = await fetch(`${this.config.crystalApiUrl}${path}`, {
+        const response = await fetch(`${this.requireSettings().apiUrl}${path}`, {
             ...init,
             headers: { Accept: 'application/json', 'Accept-Language': 'en-US', ...init.headers },
         })

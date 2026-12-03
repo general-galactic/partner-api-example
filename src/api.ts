@@ -12,6 +12,24 @@ export async function disconnect(): Promise<void> {
     if (!response.ok) throw new Error(`POST /api/crystal/disconnect returned ${response.status}`)
 }
 
+/** Sets the Partner API URL, client ID and secret. Rejects with the server's message if one is missing or invalid. */
+export async function setCredentials(apiUrl: string, clientId: string, clientSecret: string): Promise<void> {
+    const response = await fetch('/api/crystal/credentials', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ apiUrl, clientId, clientSecret }),
+    })
+    if (!response.ok) {
+        const body = await response.json().catch(() => undefined) as { error?: string } | undefined
+        throw new Error(body?.error ?? `PUT /api/crystal/credentials returned ${response.status}`)
+    }
+}
+
+export async function clearCredentials(): Promise<void> {
+    const response = await fetch('/api/crystal/credentials', { method: 'DELETE' })
+    if (!response.ok) throw new Error(`DELETE /api/crystal/credentials returned ${response.status}`)
+}
+
 /** A full-page navigation, not fetch: the user has to see Crystal's login and consent pages. */
 export const connectUrl = '/api/crystal/connect'
 
@@ -22,6 +40,11 @@ export async function getWebhooks(): Promise<WebhookStatus> {
     return await response.json() as WebhookStatus
 }
 
+export async function clearWebhookDeliveries(): Promise<void> {
+    const response = await fetch('/api/webhooks/deliveries', { method: 'DELETE' })
+    if (!response.ok) throw new Error(`DELETE /api/webhooks/deliveries returned ${response.status}`)
+}
+
 export async function setWebhookTestResponse(testResponse: WebhookTestResponse): Promise<void> {
     const response = await fetch('/api/webhooks/test-response', {
         method: 'PUT',
@@ -29,6 +52,19 @@ export async function setWebhookTestResponse(testResponse: WebhookTestResponse):
         body: JSON.stringify({ response: testResponse }),
     })
     if (!response.ok) throw new Error(`PUT /api/webhooks/test-response returned ${response.status}`)
+}
+
+/** Sets the webhook signing key(s), or clears them with ''. Rejects with the server's message for an invalid key. */
+export async function setWebhookSecrets(secrets: string): Promise<void> {
+    const response = await fetch('/api/webhooks/secrets', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secrets }),
+    })
+    if (!response.ok) {
+        const body = await response.json().catch(() => undefined) as { error?: string } | undefined
+        throw new Error(body?.error ?? `PUT /api/webhooks/secrets returned ${response.status}`)
+    }
 }
 
 /** Asks this app's server to make a Partner API call (server/api-calls.ts) with the stored access token. */

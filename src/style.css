@@ -111,6 +111,14 @@ pre.request { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; word-brea
     background: none; border: 1px solid var(--border); border-radius: 8px; font: inherit; color: inherit; text-align: left; cursor: pointer;
 }
 .pool:hover:not(:disabled) { border-color: var(--accent); }
+.pool-row { position: relative; }
+.pool-row:has(.pool-delete) .pool { padding-right: 44px; }
+.pool-delete {
+    position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: flex; padding: 6px; border: 0; border-radius: 6px;
+    background: none; color: var(--muted); cursor: pointer;
+}
+.pool-delete:hover:not(:disabled) { color: #eb5757; background: var(--bg); }
+.pool-delete:disabled { opacity: 0.5; cursor: default; }
 .pool-name { display: flex; align-items: center; gap: 8px; }
 .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #8a96a3; }
 .status-blue { background: #2f80ed; }
@@ -148,4 +156,15 @@ pre.request { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; word-brea
 
 .webhook-url { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
 .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.divider { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.deliveries-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 8px; }
+.webhook-secret { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.webhook-secret .field { margin: 0; flex: 1; min-width: 280px; }
+.webhook-secret .field input, .credentials .field input { flex: 1; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.webhook-secret .banner { flex-basis: 100%; margin: 0; }
+.secret-hints { flex: 1; }
+.credentials { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.credentials .field { margin: 0; }
+.credentials .field > span { min-width: 7em; }
+.credentials-summary .link-button { margin-left: 8px; }
 .copy-row code { padding: 6px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); word-break: break-all; }

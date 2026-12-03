@@ -21,6 +21,16 @@ export type ConnectionStatus = {
     account?: LinkedAccount
     scopes?: string[]
     lastResult?: LastResult
+    /** The client ID entered on the page. Missing until one is entered. */
+    clientId?: string
+    /** The last 4 characters of the client secret, never the whole secret */
+    clientSecretHint?: string
+    /** The redirect URI to register with Crystal for this client */
+    redirectUri: string
+    /** The Partner API URL entered on the page. Missing until one is entered. */
+    apiUrl?: string
+    /** CRYSTAL_API_URL from .env, if set, to prefill the Partner API URL */
+    defaultApiUrl?: string
 }
 
 /**
@@ -54,7 +64,7 @@ export type WebhookDelivery = {
     error?: string
     /** How many v1 signatures came in webhook-signature: two while Crystal signs with an old and a new key */
     signatureCount: number
-    /** Which of your keys verified it: 1 is the first in CRYSTAL_WEBHOOK_SECRET */
+    /** Which of your keys verified it: 1 is the first key entered */
     verifiedWithKey?: number
     /** Already handled: a retry of an event this example processed */
     duplicate: boolean
@@ -66,17 +76,17 @@ export type WebhookDelivery = {
 
 /** GET /api/webhooks */
 export type WebhookStatus = {
-    /** Whether CRYSTAL_WEBHOOK_SECRET is set */
+    /** Whether a webhook signing key has been entered on the page */
     configured: boolean
     keyCount: number
     /** The last 4 characters of each key, like Crystal's admin shows them, to check they match. Never the whole key. */
     keyHints: string[]
     /** Give Crystal your public HTTPS origin followed by this path */
     path: string
-    /** This server's public origin, from PUBLIC_URL or a running cloudflared quick tunnel. Missing if neither. */
+    /** This server's public origin, from PUBLIC_URL or a tunnel running on this machine (ngrok or a cloudflared quick tunnel). Missing if none. */
     publicUrl?: string
-    publicUrlSource?: 'env' | 'cloudflared'
-    /** Whether this server looks for a cloudflared quick tunnel (DETECT_TUNNEL) */
+    publicUrlSource?: 'env' | 'ngrok' | 'cloudflared'
+    /** Whether this server looks for an ngrok or cloudflared tunnel on this machine (DETECT_TUNNEL) */
     detectTunnel: boolean
     /** This server's port, for the tunnel command */
     port: number

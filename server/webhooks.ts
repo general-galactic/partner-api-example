@@ -20,6 +20,9 @@ export function isWebhookTestResponse(value: unknown): value is WebhookTestRespo
     return WEBHOOK_TEST_RESPONSES.includes(value as WebhookTestResponse)
 }
 
+/** A key that the standardwebhooks library can't use */
+export class InvalidWebhookSecretError extends Error {}
+
 /** A verified event. Ignore types you don't know: Crystal may add new ones. */
 export type CrystalWebhookEvent = { type: string, [field: string]: unknown }
 
@@ -28,11 +31,15 @@ type Headers = Record<string, string | string[] | undefined>
 /** How long to remember a handled webhook-id. Crystal's retries for one event are over well within a day. */
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000
 const KEPT_DELIVERIES = 50
+/** whsec_ and the base64 key */
+const WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/]{16,}={0,2}$/
 
 export class WebhookReceiver {
 
     /** One per key, in the order given. Two while you switch to a new key, so either verifies. */
-    private readonly verifiers: Webhook[]
+    private verifiers: Webhook[] = []
+    /** The last 4 characters of each key, in order, to tell them apart without showing them */
+    private hints: string[] = []
     /** webhook-id to when it was handled. A real integration keeps this in its database. */
     private readonly handled = new Map<string, number>()
     /** Newest first, for the example's page */
@@ -44,12 +51,33 @@ export class WebhookReceiver {
      * `secrets`: your webhook signing keys, whsec_… Throws if one isn't a valid key.
      * `onEvent`: called once per verified, new event.
      */
-    /** The last 4 characters of each key, in order, to tell them apart without showing them */
-    readonly keyHints: string[]
-
     constructor(secrets: string[], private readonly onEvent: (event: CrystalWebhookEvent) => void, private readonly now: () => number = Date.now) {
-        this.verifiers = secrets.map(secret => new Webhook(secret))
-        this.keyHints = secrets.map(secret => secret.slice(-4))
+        this.setSecrets(secrets)
+    }
+
+    /**
+     * Replaces the signing keys. Throws, keeping the old keys, if one isn't a valid key. An empty list rejects every
+     * webhook until keys are set again. A real integration loads its key from its secret store; this example takes it
+     * from its page so a hosted copy can be pointed at any app.
+     */
+    setSecrets(secrets: string[]): void {
+        const verifiers = secrets.map(secret => {
+            const invalid = new InvalidWebhookSecretError(`${secret.slice(0, 8)}… isn't a webhook signing key. Copy the whole whsec_… key from Crystal.`)
+            // The library decodes anything base64-like, so check the shape first: a typo would reject every webhook
+            if (!WEBHOOK_SECRET_PATTERN.test(secret)) throw invalid
+            try {
+                return new Webhook(secret)
+            } catch {
+                throw invalid
+            }
+        })
+        this.verifiers = verifiers
+        this.hints = secrets.map(secret => secret.slice(-4))
+    }
+
+    /** The last 4 characters of each key, in order, to tell them apart without showing them */
+    get keyHints(): string[] {
+        return [...this.hints]
     }
 
     get keyCount(): number {
@@ -78,7 +106,7 @@ export class WebhookReceiver {
         this.keep(delivery)
 
         if (this.verifiers.length === 0) {
-            delivery.error = 'No webhook secret is configured (CRYSTAL_WEBHOOK_SECRET)'
+            delivery.error = 'No webhook secret is set. Enter it on the Webhooks tab.'
             delivery.status = 503
             return delivery
         }
@@ -130,6 +158,14 @@ export class WebhookReceiver {
         return delivery
     }
 
+    /**
+     * Empties the list the page shows. Handled webhook-ids are kept, so a retry of an event handled before is still
+     * answered as a duplicate.
+     */
+    clearDeliveries(): void {
+        this.deliveries.length = 0
+    }
+
     private keep(delivery: WebhookDelivery): void {
         this.deliveries.unshift(delivery)
         this.deliveries.length = Math.min(this.deliveries.length, KEPT_DELIVERIES)
@@ -154,7 +190,7 @@ function testStatus(response: WebhookTestResponse): number {
     }
 }
 
-/** Your keys from CRYSTAL_WEBHOOK_SECRET: one, or several separated by spaces or commas while you switch keys. */
+/** Keys as typed on the page: one, or several separated by spaces or commas while you switch keys. */
 export function parseWebhookSecrets(value: string | undefined): string[] {
     return (value ?? '').split(/[\s,]+/).filter(secret => secret !== '')
 }

@@ -81,12 +81,12 @@ async function unlink() {
     })
 }
 
-async function remove() {
-    const pool = selected.value
-    if (!pool) return
+/** Only unlinked pools can be deleted: the server asks you to unlink a linked one first */
+async function remove(pool: Pool) {
+    if (!confirm(`Delete ${pool.name}?`)) return
     await run(async () => {
         await deletePool(pool.id)
-        selectedId.value = undefined
+        if (selectedId.value === pool.id) selectedId.value = undefined
         await load()
     })
 }
@@ -173,7 +173,7 @@ function message(e: unknown): string {
 
         <p v-if="status && status.pools.length === 0" class="muted">No pools yet.</p>
         <ul v-else class="pools">
-          <li v-for="pool in status?.pools ?? []" :key="pool.id">
+          <li v-for="pool in status?.pools ?? []" :key="pool.id" class="pool-row">
             <button type="button" class="pool" :class="{ selected: pool.id === selectedId }" @click="select(pool)">
               <span class="pool-name">
                 <strong>{{ pool.name }}</strong>
@@ -184,6 +184,19 @@ function message(e: unknown): string {
                 <code>{{ pool.id }}</code>
                 <template v-if="pool.crystal"> · Crystal: {{ pool.crystal.name }}</template>
               </span>
+            </button>
+            <button
+              v-if="!pool.crystal"
+              type="button"
+              class="pool-delete"
+              :disabled="busy"
+              :aria-label="`Delete ${pool.name}`"
+              :title="`Delete ${pool.name}`"
+              @click="remove(pool)"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6M10 11v6M14 11v6" />
+              </svg>
             </button>
           </li>
         </ul>
@@ -205,9 +218,6 @@ function message(e: unknown): string {
               <p class="muted">Which Crystal pool is this? Find it, then pick it to link them.</p>
               <CrystalPoolFinder :key="selected.id" :linking="busy" @pick="link" @call="made => calls.unshift(made)" />
             </template>
-            <div class="detail-actions">
-              <button type="button" class="button button-secondary" :disabled="busy" @click="remove">Delete pool</button>
-            </div>
           </template>
 
           <!-- Linked through an account that's no longer connected -->

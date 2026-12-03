@@ -93,7 +93,11 @@ async function copyRedirectUri() {
       <button v-if="status.clientId" type="button" class="button button-secondary" :disabled="saving" @click="editing = false">Cancel</button>
     </div>
     <p class="muted delivery-meta">
-      The server keeps these in memory only, so enter them again after a restart.
+      <template v-if="status.settingsSaved">Saved in this app's database, so they survive a restart.</template>
+      <template v-else>
+        Kept in memory (DATABASE=memory), so enter them again after a restart. With DATABASE=sqlite or postgres they're
+        saved.
+      </template>
     </p>
   </form>
   <p v-else class="muted credentials-summary">

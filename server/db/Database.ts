@@ -3,6 +3,10 @@
  * database already; this shows what it needs to keep for Crystal.
  *
  * Pick the implementation with DATABASE in .env: memory (the default, gone on restart), sqlite or postgres.
+ *
+ * It also keeps the example's own settings (the Partner API URL, client ID and secrets entered on the page) and its
+ * browser sessions, so they survive a restart with sqlite or postgres. A real integration keeps its client secret in a
+ * secret manager, not next to its data, and never takes it from a web page.
  */
 
 export const DATABASE_KINDS = ['memory', 'sqlite', 'postgres'] as const
@@ -40,6 +44,14 @@ export interface Database {
     setPoolLink(id: string, link: PoolLink | null): Promise<Pool | undefined>
     /** Unlinks every pool linked through a Crystal link, e.g. after disconnecting it. Returns how many. */
     clearLink(linkId: string): Promise<number>
+    /** A setting saved by setSetting, or undefined */
+    getSetting(key: string): Promise<string | undefined>
+    /** Saves a setting, or deletes it (null) */
+    setSetting(key: string, value: string | null): Promise<void>
+    /** A browser session's data (express-session's JSON), or undefined if there's none or it has expired */
+    getSession(sid: string, now: Date): Promise<string | undefined>
+    setSession(sid: string, data: string, expiresAt: Date): Promise<void>
+    deleteSession(sid: string): Promise<void>
     close(): Promise<void>
 }
 

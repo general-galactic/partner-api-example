@@ -31,6 +31,8 @@ export type ConnectionStatus = {
     apiUrl?: string
     /** CRYSTAL_API_URL from .env, if set, to prefill the Partner API URL */
     defaultApiUrl?: string
+    /** Whether the settings and sessions survive a restart: true with DATABASE=sqlite or postgres, false with memory */
+    settingsSaved: boolean
 }
 
 /**

@@ -4,6 +4,8 @@ import type { Database, Pool, PoolLink } from './Database.js'
 export class MemoryDatabase implements Database {
     readonly kind = 'memory'
     private readonly pools = new Map<string, Pool>()
+    private readonly settings = new Map<string, string>()
+    private readonly sessions = new Map<string, { data: string, expiresAt: Date }>()
 
     listPools(): Promise<Pool[]> {
         const pools = [...this.pools.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
@@ -42,6 +44,35 @@ export class MemoryDatabase implements Database {
             }
         }
         return Promise.resolve(count)
+    }
+
+    getSetting(key: string): Promise<string | undefined> {
+        return Promise.resolve(this.settings.get(key))
+    }
+
+    setSetting(key: string, value: string | null): Promise<void> {
+        if (value === null) this.settings.delete(key)
+        else this.settings.set(key, value)
+        return Promise.resolve()
+    }
+
+    getSession(sid: string, now: Date): Promise<string | undefined> {
+        const session = this.sessions.get(sid)
+        if (session && session.expiresAt <= now) {
+            this.sessions.delete(sid)
+            return Promise.resolve(undefined)
+        }
+        return Promise.resolve(session?.data)
+    }
+
+    setSession(sid: string, data: string, expiresAt: Date): Promise<void> {
+        this.sessions.set(sid, { data, expiresAt })
+        return Promise.resolve()
+    }
+
+    deleteSession(sid: string): Promise<void> {
+        this.sessions.delete(sid)
+        return Promise.resolve()
     }
 
     close(): Promise<void> {

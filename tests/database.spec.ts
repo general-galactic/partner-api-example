@@ -4,7 +4,7 @@ import { loadConfig } from '../server/config.js'
 
 /**
  * Every implementation behaves the same. Postgres runs only with TEST_DATABASE_URL set (it drops and recreates the
- * pools table there), e.g. TEST_DATABASE_URL=postgres://localhost:5432/partner_example_test npm test
+ * pools, settings and sessions tables there), e.g. TEST_DATABASE_URL=postgres://localhost:5432/partner_example_test npm test
  */
 const configs: { name: string, config: DatabaseConfig }[] = [
     { name: 'memory', config: { kind: 'memory' } },
@@ -24,7 +24,7 @@ describe.each(configs)('$name database', ({ config }) => {
             const pg = await import('pg')
             const client = new pg.default.Client({ connectionString: config.url })
             await client.connect()
-            await client.query('DROP TABLE IF EXISTS pools')
+            await client.query('DROP TABLE IF EXISTS pools, settings, sessions')
             await client.end()
         }
         db = await openDatabase(config)
@@ -46,6 +46,29 @@ describe.each(configs)('$name database', ({ config }) => {
         expect(await db.deletePool('a')).toBe(false)
         expect(await db.deletePool('b')).toBe(true)
         expect(await db.listPools()).toEqual([])
+    })
+
+    it('saves, replaces and deletes settings', async () => {
+        expect(await db.getSetting('k')).toBeUndefined()
+        await db.setSetting('k', 'one')
+        await db.setSetting('k', 'two')
+        expect(await db.getSetting('k')).toBe('two')
+        await db.setSetting('k', null)
+        expect(await db.getSetting('k')).toBeUndefined()
+    })
+
+    it('keeps sessions until they expire', async () => {
+        const now = new Date('2026-12-02T10:00:00.000Z')
+        const later = new Date('2026-12-02T11:00:00.000Z')
+        await db.setSession('s1', '{"a":1}', later)
+        await db.setSession('s1', '{"a":2}', later)
+        expect(await db.getSession('s1', now)).toBe('{"a":2}')
+        expect(await db.getSession('s1', later)).toBeUndefined()
+        expect(await db.getSession('s1', now)).toBeUndefined()
+
+        await db.setSession('s2', '{}', later)
+        await db.deleteSession('s2')
+        expect(await db.getSession('s2', now)).toBeUndefined()
     })
 
     it('links and unlinks a pool', async () => {

@@ -35,7 +35,7 @@ cp .env.example .env   # then set SESSION_SECRET
 npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
-Open http://localhost:5190, enter the Partner API URL and your client ID and secret in the **Crystal** card, and click **Link Crystal account**. The server keeps them in memory only, so enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
+Open http://localhost:5190, enter the Partner API URL and your client ID and secret in the **Crystal** card, and click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, the server saves them (and the webhook secret, and your session) in that database, so they survive a restart. With the default `memory`, enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
 
 If you work on Crystal itself: with crystal-api checked out next to this repo, `npm run oauth:test-partner -- setup --example` in `crystal-api/crystal-partner-api/server` registers this app with your local Partner API and prints its client ID and secret.
 
@@ -115,19 +115,20 @@ ngrok http 5191
 ```
 
 1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Webhooks** tab shows it, with a Copy button: it finds a running ngrok tunnel to port 5191 (through the ngrok agent's local API on port 4040) or a cloudflared quick tunnel (through cloudflared's local metrics on port 20241) by itself. For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
-2. Paste the key into **Webhook secret** on the **Webhooks** tab and save. While you switch to a new key, enter both, separated by a space. The server keeps the key in memory only, so enter it again after a restart. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
+2. Paste the key into **Webhook secret** on the **Webhooks** tab and save. While you switch to a new key, enter both, separated by a space. It's saved like the client secret: in the database with `DATABASE=sqlite` or `postgres`, in memory (gone on restart) with `memory`. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any app.)
 3. The **Webhooks** card on http://localhost:5190 shows each request: whether it verified, how many signatures it had, and its payload.
 
 The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it.
 
 ## What a real integration should do differently
 
-This example keeps things in memory so it's easy to read. In production:
+This example keeps things simple so it's easy to read. In production:
 
 - **Store tokens in your database,** per (your user, `link_id`), not in a session. A user can link more than one Crystal account, and background jobs need the tokens.
 - **Refresh tokens rotate.** Every refresh returns a new refresh token, and the old one stops working. Save the new one before you use the new access token. Refresh from one place, under a lock shared by all your servers, so two refreshes never race.
 - **Keep state unguessable, single use, short lived and tied to the user's session.** Never put account IDs or anything meaningful in it. Otherwise someone can attach their Crystal account to your user's account.
-- **Use a real session store** (Redis, your database), not express-session's default MemoryStore.
+- **Use a real session store** (Redis, your database), not express-session's default MemoryStore. The example's database store keeps sessions in plain text, tokens included: encrypt them, or keep tokens out of the session.
+- **Keep your client secret and webhook secret in a secret manager,** loaded at startup. The example takes them from its page and saves them in its database only so one copy can be pointed at any app.
 - **Only ask for the scopes you use.**
 - **Keep handled webhook IDs in your database,** not in memory, so duplicates are skipped across restarts and servers.
 - **Handle `reauth_required`.** If a link needs re-approval, mark it disconnected and ask the user to link again. Don't retry automatically.

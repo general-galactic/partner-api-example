@@ -22,7 +22,16 @@ export class SqliteDatabase implements Database {
                 crystal_public_vessel_id TEXT,
                 crystal_name TEXT,
                 crystal_linked_at TEXT
-            )
+            );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                sid TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
         `)
         return new SqliteDatabase(db)
     }
@@ -64,6 +73,37 @@ export class SqliteDatabase implements Database {
             WHERE crystal_link_id = ?
         `).run(linkId)
         return Promise.resolve(Number(changes))
+    }
+
+    getSetting(key: string): Promise<string | undefined> {
+        const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
+        return Promise.resolve(row?.value)
+    }
+
+    setSetting(key: string, value: string | null): Promise<void> {
+        if (value === null) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
+        else this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value)
+        return Promise.resolve()
+    }
+
+    getSession(sid: string, now: Date): Promise<string | undefined> {
+        // ISO timestamps in UTC sort as text
+        this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now.toISOString())
+        const row = this.db.prepare('SELECT data FROM sessions WHERE sid = ?').get(sid) as { data: string } | undefined
+        return Promise.resolve(row?.data)
+    }
+
+    setSession(sid: string, data: string, expiresAt: Date): Promise<void> {
+        this.db.prepare(`
+            INSERT INTO sessions (sid, data, expires_at) VALUES (?, ?, ?)
+            ON CONFLICT (sid) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at
+        `).run(sid, data, expiresAt.toISOString())
+        return Promise.resolve()
+    }
+
+    deleteSession(sid: string): Promise<void> {
+        this.db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid)
+        return Promise.resolve()
     }
 
     close(): Promise<void> {

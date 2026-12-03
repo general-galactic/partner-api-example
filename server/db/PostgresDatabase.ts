@@ -18,7 +18,16 @@ export class PostgresDatabase implements Database {
                 crystal_public_vessel_id TEXT,
                 crystal_name TEXT,
                 crystal_linked_at TIMESTAMPTZ
-            )
+            );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                sid TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                expires_at TIMESTAMPTZ NOT NULL
+            );
         `)
         return new PostgresDatabase(connections)
     }
@@ -62,6 +71,33 @@ export class PostgresDatabase implements Database {
             WHERE crystal_link_id = $1
         `, [linkId])
         return rowCount ?? 0
+    }
+
+    async getSetting(key: string): Promise<string | undefined> {
+        const { rows } = await this.pool.query<{ value: string }>('SELECT value FROM settings WHERE key = $1', [key])
+        return rows[0]?.value
+    }
+
+    async setSetting(key: string, value: string | null): Promise<void> {
+        if (value === null) await this.pool.query('DELETE FROM settings WHERE key = $1', [key])
+        else await this.pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value])
+    }
+
+    async getSession(sid: string, now: Date): Promise<string | undefined> {
+        await this.pool.query('DELETE FROM sessions WHERE expires_at <= $1', [now])
+        const { rows } = await this.pool.query<{ data: string }>('SELECT data FROM sessions WHERE sid = $1', [sid])
+        return rows[0]?.data
+    }
+
+    async setSession(sid: string, data: string, expiresAt: Date): Promise<void> {
+        await this.pool.query(`
+            INSERT INTO sessions (sid, data, expires_at) VALUES ($1, $2, $3)
+            ON CONFLICT (sid) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at
+        `, [sid, data, expiresAt])
+    }
+
+    async deleteSession(sid: string): Promise<void> {
+        await this.pool.query('DELETE FROM sessions WHERE sid = $1', [sid])
     }
 
     async close(): Promise<void> {

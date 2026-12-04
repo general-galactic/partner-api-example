@@ -57,6 +57,11 @@ describe('CrystalOAuth', () => {
         })
     })
 
+    it('asks for the scopes it is given instead of the default ones', () => {
+        const url = new URL(oauth.authorizeUrl('state-1', 'challenge-1', ['vessels:read', 'chemicals:write']))
+        expect(url.searchParams.get('scope')).toBe('vessels:read chemicals:write')
+    })
+
     it('exchanges the code with a form post that includes the secret and the PKCE verifier', async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'a' }), { status: 200 }))
         vi.stubGlobal('fetch', fetchMock)

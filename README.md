@@ -147,6 +147,6 @@ This example keeps things simple so it's easy to read. In production:
 - **Keep state unguessable, single use, short lived and tied to the user's session.** Never put account IDs or anything meaningful in it. Otherwise someone can attach their Crystal account to your user's account.
 - **Use a real session store** (Redis, your database), not express-session's default MemoryStore. The example's database store keeps sessions in plain text, tokens included: encrypt them, or keep tokens out of the session.
 - **Keep your client secret and webhook secret in a secret manager,** loaded at startup. The example takes them from its page and saves them in its database only so one copy can be pointed at any app.
-- **Only ask for the scopes you use.**
+- **Only ask for the scopes you use,** and always the same ones (`requestedScopes` in [`server/crystal/scopes.ts`](server/crystal/scopes.ts)). The example lets you tick scopes before linking only to try the API with different ones.
 - **Keep handled webhook IDs in your database,** not in memory, so duplicates are skipped across restarts and servers.
 - **Handle `reauth_required`.** If a link needs re-approval, mark it disconnected and ask the user to link again. Don't retry automatically.

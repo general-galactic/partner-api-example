@@ -5,6 +5,7 @@ import type { CrystalConnection } from './crystal/linkedAccounts.js'
 import { checkState, startAuthorization, type CrystalOAuth, type PendingAuthorization } from './crystal/oauth.js'
 import { PartnerApi } from './crystal/partnerApi.js'
 import type { Database } from './db/Database.js'
+import { defaultScopeChoices, parseScopeChoices } from './example/scopes.js'
 
 declare module 'express-session' {
     interface SessionData {
@@ -16,7 +17,8 @@ declare module 'express-session' {
 
 /**
  * Linking and disconnecting a Crystal account (see server/crystal/oauth.ts for the steps):
- * - GET /api/crystal/connect: the "Link" button. Sends the browser to Crystal.
+ * - GET /api/crystal/connect: the "Link" button. Sends the browser to Crystal. In this example, ?scope= (space-separated)
+ *   picks the scopes to ask for; a real integration always asks for the same ones.
  * - GET /api/crystal/callback: your redirect URI. Crystal sends the browser back here.
  * - POST /api/crystal/disconnect: revokes the link.
  */
@@ -26,9 +28,11 @@ export function linkingRoutes(oauth: CrystalOAuth, db: Database): express.Router
     /** Step 1: create and remember state + PKCE, then send the browser to Crystal */
     router.get('/api/crystal/connect', (req, res) => {
         const { codeChallenge, ...pending } = startAuthorization()
+        // Example only: the scopes ticked on the page
+        const scopes = req.query.scope === undefined ? defaultScopeChoices : parseScopeChoices(req.query.scope)
         let authorizeUrl: string
         try {
-            authorizeUrl = oauth.authorizeUrl(pending.state, codeChallenge)
+            authorizeUrl = oauth.authorizeUrl(pending.state, codeChallenge, scopes)
         } catch (e) {
             // In this example: no client ID entered yet
             req.session.lastResult = { kind: 'error', message: e instanceof Error ? e.message : String(e) }

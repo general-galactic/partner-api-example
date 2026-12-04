@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { errorFromResponse } from './errors.js'
+import { requestedScopes } from './scopes.js'
 import type { TokenResponse } from './types.js'
 
 /**
@@ -13,8 +14,7 @@ import type { TokenResponse } from './types.js'
  * The routes that do this are in server/linking.ts.
  */
 
-/** Scopes this example asks for. Ask only for what your integration uses. */
-export const requestedScopes = ['vessels:read', 'actions:write']
+export { requestedScopes }
 
 /** Which Crystal Partner API to use, and your app's client ID and secret there */
 export type CrystalAppSettings = {
@@ -82,14 +82,14 @@ export class CrystalOAuth {
     }
 
     /** Where to send the user's browser to link their Crystal account. */
-    authorizeUrl(state: string, codeChallenge: string): string {
+    authorizeUrl(state: string, codeChallenge: string, scopes: readonly string[] = requestedScopes): string {
         const { apiUrl, clientId } = this.settings()
         const url = new URL(`${apiUrl}/v1/oauth/authorize`)
         url.search = new URLSearchParams({
             client_id: clientId,
             redirect_uri: this.redirectUri,
             response_type: 'code',
-            scope: requestedScopes.join(' '),
+            scope: scopes.join(' '),
             state,
             code_challenge: codeChallenge,
             code_challenge_method: 'S256',

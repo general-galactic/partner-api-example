@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseScopeChoices } from '../server/example/scopes.js'
 import { loadConfig } from '../server/config.js'
 import { WebhookReceiver } from '../server/crystal/webhooks.js'
 import { openDatabase } from '../server/db/Database.js'
@@ -38,5 +39,13 @@ describe('ExampleSettings', () => {
 describe('loadConfig', () => {
     it('says which settings are missing', () => {
         expect(() => loadConfig({})).toThrow('Missing APP_URL, SESSION_SECRET')
+    })
+})
+
+describe('parseScopeChoices', () => {
+    it('keeps known scopes in the list order and drops unknown ones', () => {
+        expect(parseScopeChoices('chemicals:write  vessels:read admin:all')).toEqual(['vessels:read', 'chemicals:write'])
+        expect(parseScopeChoices('')).toEqual([])
+        expect(parseScopeChoices(['vessels:read'])).toEqual([])
     })
 })

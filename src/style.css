@@ -187,3 +187,8 @@ pre.request { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; word-brea
 .icon-button:hover, .icon-button.active { color: var(--text); border-color: var(--border); }
 .settings-summary { margin: 0 0 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.scope-choices { display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px; padding: 0; border: 0; }
+.scope-choices legend { padding: 0; margin-bottom: 6px; }
+.scope-choice { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.scope-choice input { margin-top: 5px; }
+.scope-choice .delivery-meta { display: block; }

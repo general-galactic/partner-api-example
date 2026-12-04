@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ConnectionStatus, WebhookStatus } from '../server/api-types.js'
+import { defaultScopeChoices, scopeChoices } from '../server/example/scopes.js'
 import { connectUrl, disconnect, getStatus, getWebhooks, onLinkLost } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
 import ClientCredentials from './components/ClientCredentials.vue'
@@ -52,6 +53,23 @@ function host(url: string): string {
         return url
     }
 }
+
+/** The scopes to ask for when linking, ticked on the page and remembered in this browser (example only) */
+const SCOPES_KEY = 'partner-example-scopes'
+const chosenScopes = ref<string[]>(savedScopes())
+const linkUrl = computed(() => `${connectUrl}?${new URLSearchParams({ scope: chosenScopes.value.join(' ') }).toString()}`)
+
+function savedScopes(): string[] {
+    try {
+        const saved: unknown = JSON.parse(localStorage.getItem(SCOPES_KEY) ?? 'null')
+        if (Array.isArray(saved)) return scopeChoices.filter(s => saved.includes(s.id)).map(s => s.id)
+    } catch {
+        // Ignore a bad saved value
+    }
+    return [...defaultScopeChoices]
+}
+
+watch(chosenScopes, scopes => localStorage.setItem(SCOPES_KEY, JSON.stringify(scopes)))
 
 async function onDisconnect() {
     busy.value = true
@@ -159,7 +177,21 @@ onUnmounted(() => {
           Link your Crystal account to see your pools' water status here. You'll log in to Crystal, pick the account to
           connect, and approve access.
         </p>
-        <a class="button button-primary" :href="connectUrl">Link Crystal account</a>
+        <fieldset class="scope-choices">
+          <legend class="muted">Ask for these scopes:</legend>
+          <label v-for="scope in scopeChoices" :key="scope.id" class="scope-choice">
+            <input v-model="chosenScopes" type="checkbox" :value="scope.id">
+            <span>
+              <code>{{ scope.id }}</code> {{ scope.label }}
+              <span class="muted delivery-meta">{{ scope.description }}</span>
+            </span>
+          </label>
+        </fieldset>
+        <a v-if="chosenScopes.length > 0" class="button button-primary" :href="linkUrl">Link Crystal account</a>
+        <template v-else>
+          <button type="button" class="button button-primary" disabled>Link Crystal account</button>
+          <p class="muted delivery-meta">Pick at least one scope.</p>
+        </template>
       </template>
     </section>
 

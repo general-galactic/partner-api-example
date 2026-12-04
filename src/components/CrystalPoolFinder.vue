@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import type { ApiExchange } from '../../server/api-types.js'
 import { callApi } from '../api.js'
-import type { PartnerVessel as CrystalPool, VesselQRSearchResult, VesselSearchResult } from '../../server/partner-api.js'
+import type { PartnerVessel as CrystalPool, VesselQRSearchResult, VesselSearchResult } from '../../server/crystal/types.js'
 import QrScanner from './QrScanner.vue'
 
 /**

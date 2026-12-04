@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickNgrokTunnel } from '../server/publicUrl.js'
+import { pickNgrokTunnel } from '../server/example/publicUrl.js'
 
 describe('pickNgrokTunnel', () => {
     const tunnel = (publicUrl: string, addr: string) => ({ public_url: publicUrl, proto: publicUrl.split(':')[0], config: { addr } })

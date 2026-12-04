@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { InvalidWebhookSecretError, parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from '../server/webhooks.js'
+import { InvalidWebhookSecretError, parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from '../server/crystal/webhooks.js'
+import { WebhookLog } from '../server/example/webhookLog.js'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 const newKey = () => `whsec_${randomBytes(32).toString('base64')}`
@@ -133,18 +134,9 @@ describe('WebhookReceiver', () => {
         })
     })
 
-    it('keeps the newest deliveries first', () => {
-        const key = newKey()
-        const { receiver: webhooks } = receiver([key])
-
-        webhooks.receive(request([key], { id: 'msg_a' }).body, request([key], { id: 'msg_a' }).headers)
-        webhooks.receive(request([key], { id: 'msg_b' }).body, request([key], { id: 'msg_b' }).headers)
-
-        expect(webhooks.deliveries.map(d => d.webhookId)).toEqual(['msg_b', 'msg_a'])
-    })
 })
 
-describe('WebhookReceiver.clearDeliveries', () => {
+describe('WebhookLog', () => {
     beforeEach(() => {
         vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     })
@@ -152,18 +144,19 @@ describe('WebhookReceiver.clearDeliveries', () => {
         vi.useRealTimers()
     })
 
-    it('empties the list but still skips duplicates', () => {
+    it('keeps the newest deliveries first, and clearing it doesn\'t make a retry new', () => {
         const key = newKey()
         const { receiver: webhooks, events } = receiver([key])
-        const { body, headers } = request([key])
+        const log = new WebhookLog()
 
-        webhooks.receive(body, headers)
-        webhooks.clearDeliveries()
-        expect(webhooks.deliveries).toEqual([])
+        log.add(webhooks.receive(request([key], { id: 'msg_a' }).body, request([key], { id: 'msg_a' }).headers))
+        log.add(webhooks.receive(request([key], { id: 'msg_b' }).body, request([key], { id: 'msg_b' }).headers))
+        expect(log.deliveries.map(d => d.webhookId)).toEqual(['msg_b', 'msg_a'])
 
-        expect(webhooks.receive(body, headers)).toMatchObject({ verified: true, duplicate: true })
-        expect(webhooks.deliveries).toHaveLength(1)
-        expect(events).toHaveLength(1)
+        log.clear()
+        expect(log.deliveries).toEqual([])
+        expect(webhooks.receive(request([key], { id: 'msg_a' }).body, request([key], { id: 'msg_a' }).headers)).toMatchObject({ duplicate: true })
+        expect(events).toHaveLength(2)
     })
 })
 

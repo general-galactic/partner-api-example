@@ -11,9 +11,6 @@ defineProps<{ result: LastResult }>()
   <p v-else-if="result.kind === 'denied'" class="banner">
     You didn't allow access, so nothing was linked.
   </p>
-  <p v-else-if="result.kind === 'code_received'" class="banner banner-warning">
-    {{ result.message }}
-  </p>
   <p v-else class="banner banner-error">
     {{ result.message }}
   </p>

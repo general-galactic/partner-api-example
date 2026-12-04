@@ -1,7 +1,7 @@
 /** Types shared by the example's server and its Vue app. Types only: nothing here reaches the browser bundle. */
 
 import type { DatabaseKind, Pool } from './db/Database.js'
-import type { LinkInfo, PartnerReadings, PartnerVessel } from './partner-api.js'
+import type { LinkInfo, PartnerReadings, PartnerVessel } from './crystal/types.js'
 
 export type { DatabaseKind, Pool, PoolLink } from './db/Database.js'
 
@@ -11,7 +11,6 @@ export type LinkedAccount = LinkInfo['account']
 /** What happened on the last trip to Crystal, shown once by the app. */
 export type LastResult =
     | { kind: 'connected' }
-    | { kind: 'code_received', message: string }
     | { kind: 'denied' }
     | { kind: 'error', message: string }
 

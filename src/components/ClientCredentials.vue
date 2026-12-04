@@ -100,10 +100,22 @@ async function copyRedirectUri() {
       </template>
     </p>
   </form>
-  <p v-else class="muted credentials-summary">
-    <code>{{ status.apiUrl }}</code> · client ID <code>{{ status.clientId }}</code> · secret <code>••••{{ status.clientSecretHint }}</code>
-    <button type="button" class="link-button" :disabled="saving" @click="startEditing">Change</button>
-    <button type="button" class="link-button" :disabled="saving" @click="clear">Clear</button>
-    <template v-if="status.connected"> · Changing the URL or client ID disconnects the linked account in this example.</template>
-  </p>
+  <div v-else class="credentials-summary">
+    <dl class="settings-list">
+      <dt>Partner API</dt>
+      <dd><code>{{ status.apiUrl }}</code></dd>
+      <dt>Client ID</dt>
+      <dd><code>{{ status.clientId }}</code></dd>
+      <dt>Client secret</dt>
+      <dd><code>••••{{ status.clientSecretHint }}</code></dd>
+    </dl>
+    <div class="copy-row">
+      <button type="button" class="button button-secondary button-small" :disabled="saving" @click="startEditing">Change</button>
+      <button type="button" class="button button-secondary button-small" :disabled="saving" @click="clear">Clear</button>
+    </div>
+    <p v-if="status.connected" class="muted delivery-meta">
+      Changing the URL or client ID disconnects the linked account in this example.
+    </p>
+    <hr class="divider">
+  </div>
 </template>

@@ -4,6 +4,24 @@ A small example partner app that links a [Crystal](https://crystalwatermonitor.c
 
 It's a Vue 3 app with a small Express server. The server matters: it holds your client secret, the PKCE verifier and state, and the tokens. None of them ever reach the browser.
 
+## Where's the code for…
+
+The Crystal integration itself, the part every partner writes, is in [`server/crystal/`](server/crystal/). [`server/linking.ts`](server/linking.ts) and [`server/pools.ts`](server/pools.ts) are this app's routes that use it. [`server/example/`](server/example/) is only for the example's page (settings typed into the page, the API calls tab, the webhook list), so a real integration has nothing like it.
+
+| To… | Look at |
+| --- | --- |
+| Send the user to Crystal to link their account (state + PKCE) | `startAuthorization()`, `CrystalOAuth.authorizeUrl()` in [`server/crystal/oauth.ts`](server/crystal/oauth.ts); the `/api/crystal/connect` route in [`server/linking.ts`](server/linking.ts) |
+| Handle the redirect back and get tokens | `checkState()`, `CrystalOAuth.exchangeCode()`; the `/api/crystal/callback` route in [`server/linking.ts`](server/linking.ts) |
+| Keep the access token fresh, and retry on `invalid_token` | `LinkedAccounts.withApi()` in [`server/crystal/linkedAccounts.ts`](server/crystal/linkedAccounts.ts) |
+| Call the Partner API | `PartnerApi` in [`server/crystal/partnerApi.ts`](server/crystal/partnerApi.ts): one method per endpoint |
+| Map a Crystal pool to yours, read it, unmap it | [`server/pools.ts`](server/pools.ts) |
+| Disconnect (revoke) | `CrystalOAuth.revoke()`; the `/api/crystal/disconnect` route in [`server/linking.ts`](server/linking.ts) |
+| Verify webhooks and skip duplicates | `WebhookReceiver` in [`server/crystal/webhooks.ts`](server/crystal/webhooks.ts) |
+| Act on each webhook event (`vessel.unlinked`, `partner.revoked`, …) | `handleWebhookEvent()` in [`server/crystal/webhookEvents.ts`](server/crystal/webhookEvents.ts) |
+| Handle Crystal's error codes | `CrystalApiError` in [`server/crystal/errors.ts`](server/crystal/errors.ts) |
+
+Crystal calls a pool a **vessel**, so the API's paths and fields say `vessel`. Your ID for a pool is its `externalId`, and Crystal's is its `publicVesselId`.
+
 
 ## How linking works
 
@@ -23,7 +41,7 @@ Browser            This app's server                    Crystal
    |<---------------------| 302 back to the app             |
 ```
 
-The code is in [`server/index.ts`](server/index.ts) (routes), [`server/authorization.ts`](server/authorization.ts) (state and PKCE) and [`server/crystal.ts`](server/crystal.ts) (calls to Crystal).
+The routes are in [`server/linking.ts`](server/linking.ts), and the OAuth calls, state and PKCE in [`server/crystal/oauth.ts`](server/crystal/oauth.ts).
 
 ## Running it
 
@@ -46,7 +64,7 @@ If you work on Crystal itself: with crystal-api checked out next to this repo, `
 | `npm run typecheck` | `vue-tsc` |
 | `npm run build` | Type check, then build the Vue app into `dist/` |
 | `npm run api:spec` | Save the Partner API's OpenAPI spec from `CRYSTAL_API_URL` to `openapi/partner-api.json` (needs a Partner API that serves `/documentation/json`) |
-| `npm run api:types` | Generate `server/generated/partner-api.ts` from the spec |
+| `npm run api:types` | Generate `server/crystal/generated/partner-api.ts` from the spec |
 
 ## Calling the API
 
@@ -62,7 +80,7 @@ A `vessel.unlinked` or `partner.revoked` webhook, or disconnecting the Crystal a
 
 The **API calls** card can make each Partner API call: search the account's pools, map one to your own ID, read its status and water history, rename it and unmap it. The forms share their values, and a search fills in `publicVesselId` for the mapping call. Each call shows the request as sent (with the access token hidden) and Crystal's response.
 
-The browser never sends the call to Crystal itself. It asks this app's server, which adds the access token, refreshing it first if it's about to expire. The calls are defined in [`server/api-calls.ts`](server/api-calls.ts), and the refresh is in `accessToken()` in [`server/index.ts`](server/index.ts).
+The browser never sends the call to Crystal itself. It asks this app's server, which adds the access token, refreshing it first if it's about to expire. The tab's calls are listed in [`server/example/apiCalls.ts`](server/example/apiCalls.ts), and sent with `PartnerApi.send()`. The refresh is in `LinkedAccounts.withApi()` in [`server/crystal/linkedAccounts.ts`](server/crystal/linkedAccounts.ts).
 
 ### The example's database
 
@@ -78,13 +96,13 @@ Each one creates its table when the server starts. `npm test` runs the same test
 
 ### Partner API types
 
-The Partner API's types come from its OpenAPI spec, not from hand-written copies. [`openapi/partner-api.json`](openapi/partner-api.json) is the spec, and [`server/generated/partner-api.ts`](server/generated/partner-api.ts) is generated from it by [openapi-typescript](https://openapi-ts.dev) (`npm run api:types`). Don't edit the generated file. [`server/partner-api.ts`](server/partner-api.ts) gives the types short names, e.g. `PartnerVessel` and `TokenResponse`.
+The Partner API's types come from its OpenAPI spec, not from hand-written copies. [`openapi/partner-api.json`](openapi/partner-api.json) is the spec, and [`server/crystal/generated/partner-api.ts`](server/crystal/generated/partner-api.ts) is generated from it by [openapi-typescript](https://openapi-ts.dev) (`npm run api:types`). Don't edit the generated file. [`server/crystal/types.ts`](server/crystal/types.ts) gives the types short names, e.g. `PartnerVessel` and `TokenResponse`.
 
-The paths in [`server/api-calls.ts`](server/api-calls.ts) are typed against the spec, so a path Crystal doesn't have fails `npm run typecheck`. When the Partner API changes, run `npm run api:spec`, then `npm run api:types`, then `npm run typecheck`.
+The paths in [`server/example/apiCalls.ts`](server/example/apiCalls.ts) and the bodies in [`server/crystal/partnerApi.ts`](server/crystal/partnerApi.ts) are typed against the spec, so a path Crystal doesn't have fails `npm run typecheck`. When the Partner API changes, run `npm run api:spec`, then `npm run api:types`, then `npm run typecheck`.
 
 ## Webhooks
 
-Crystal can POST an event to your server when something changes, for example when a pool you mapped gets a new water status. The receiver is in [`server/webhooks.ts`](server/webhooks.ts), and its route and event handler are in [`server/index.ts`](server/index.ts).
+Crystal can POST an event to your server when something changes, for example when a pool you mapped gets a new water status. The receiver is in [`server/crystal/webhooks.ts`](server/crystal/webhooks.ts), and its route and event handler are in [`server/crystal/webhookEvents.ts`](server/crystal/webhookEvents.ts).
 
 Crystal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec, so any Standard Webhooks library can verify its requests. This example uses the [`standardwebhooks`](https://www.npmjs.com/package/standardwebhooks) npm package. Every request has these headers:
 

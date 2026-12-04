@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { API_CALLS, ApiCallInputError, buildApiRequest } from '../server/api-calls.js'
+import { API_CALLS, ApiCallInputError, buildApiRequest } from '../server/example/apiCalls.js'
 
 const call = (id: string) => API_CALLS.find(c => c.id === id)!
 

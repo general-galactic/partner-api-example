@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { API_CALLS, type ApiCall } from '../../server/api-calls.js'
+import { API_CALLS, type ApiCall } from '../../server/example/apiCalls.js'
 import type { ApiExchange } from '../../server/api-types.js'
 import { callApi } from '../api.js'
 import ApiExchangeView from './ApiExchangeView.vue'

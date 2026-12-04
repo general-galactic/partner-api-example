@@ -1,5 +1,5 @@
 import { Webhook, WebhookVerificationError } from 'standardwebhooks'
-import type { ReceivedRequest, WebhookDelivery, WebhookTestResponse } from './api-types.js'
+import type { ReceivedRequest, WebhookDelivery, WebhookTestResponse } from '../api-types.js'
 
 /**
  * Receives Crystal's webhooks. Crystal follows the Standard Webhooks spec (https://www.standardwebhooks.com), so any
@@ -12,6 +12,8 @@ import type { ReceivedRequest, WebhookDelivery, WebhookTestResponse } from './ap
  *    can't be replayed later.
  * 3. Skip duplicates by webhook-id. Crystal retries until you answer 2xx, so you can get one event more than once.
  * 4. Answer 2xx quickly and do slow work afterwards. Crystal gives up on a request after a few seconds and retries it.
+ *
+ * The route is in server/crystal/webhookEvents.ts, with what to do for each event type.
  */
 
 export const WEBHOOK_TEST_RESPONSES: readonly WebhookTestResponse[] = ['ok', 'error', 'gone', 'slow', 'redirect']
@@ -30,7 +32,6 @@ type Headers = Record<string, string | string[] | undefined>
 
 /** How long to remember a handled webhook-id. Crystal's retries for one event are over well within a day. */
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000
-const KEPT_DELIVERIES = 50
 /** whsec_ and the base64 key */
 const WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/]{16,}={0,2}$/
 
@@ -42,9 +43,7 @@ export class WebhookReceiver {
     private hints: string[] = []
     /** webhook-id to when it was handled. A real integration keeps this in its database. */
     private readonly handled = new Map<string, number>()
-    /** Newest first, for the example's page */
-    readonly deliveries: WebhookDelivery[] = []
-    /** Testing only: how to answer verified webhooks. A real integration always handles them and answers 2xx. */
+    /** Example only, for testing: how to answer verified webhooks. A real integration always handles them and answers 2xx. */
     testResponse: WebhookTestResponse = 'ok'
 
     /**
@@ -85,8 +84,9 @@ export class WebhookReceiver {
     }
 
     /**
-     * Verifies and handles one request. Returns what to answer with (the delivery's `status`). `request` is the method
-     * and URL, kept with the headers and body only so the example's page can show the whole request.
+     * Verifies one request, and hands a new event to `onEvent`. Returns what happened, with the status to answer
+     * (`status`). `request` is the method and URL, kept with the headers and body only so the example's page can show
+     * the whole request.
      */
     receive(body: Uint8Array, headers: Headers, request: { method: string, url: string } = { method: 'POST', url: '' }): WebhookDelivery {
         const id = header(headers, 'webhook-id')
@@ -103,7 +103,6 @@ export class WebhookReceiver {
             status: 401,
             response: 'rejected',
         }
-        this.keep(delivery)
 
         if (this.verifiers.length === 0) {
             delivery.error = 'No webhook secret is set. Enter it on the Webhooks tab.'
@@ -156,19 +155,6 @@ export class WebhookReceiver {
         this.handled.set(id, this.now())
         this.onEvent(event)
         return delivery
-    }
-
-    /**
-     * Empties the list the page shows. Handled webhook-ids are kept, so a retry of an event handled before is still
-     * answered as a duplicate.
-     */
-    clearDeliveries(): void {
-        this.deliveries.length = 0
-    }
-
-    private keep(delivery: WebhookDelivery): void {
-        this.deliveries.unshift(delivery)
-        this.deliveries.length = Math.min(this.deliveries.length, KEPT_DELIVERIES)
     }
 
     private forgetOldIds(): void {

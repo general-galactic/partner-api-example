@@ -16,7 +16,7 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "api:spec": "tsx --env-file-if-exists=.env scripts/fetch-api-spec.ts",
-    "api:types": "openapi-typescript openapi/partner-api.json -o server/generated/partner-api.ts"
+    "api:types": "openapi-typescript openapi/partner-api.json -o server/crystal/generated/partner-api.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

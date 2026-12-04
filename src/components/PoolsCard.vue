@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { ApiExchange, Pool, PoolsStatus, PoolStatusResult } from '../../server/api-types.js'
 import { addPool, deletePool, getPools, getPoolStatus, linkPool, unlinkPool } from '../api.js'
-import type { PartnerReading, PartnerVessel } from '../../server/partner-api.js'
+import type { PartnerReading, PartnerVessel } from '../../server/crystal/types.js'
 import ApiExchangeView from './ApiExchangeView.vue'
 import CrystalPoolFinder from './CrystalPoolFinder.vue'
 

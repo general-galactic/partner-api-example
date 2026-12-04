@@ -1,8 +1,10 @@
-import type { PartnerApiPath } from './partner-api.js'
+import type { PartnerApiPath } from '../crystal/types.js'
 
 /**
- * The Partner API calls the example's page can make. Shared by the server (which builds and sends the request) and the
- * page (which shows a form for each). No secrets here: the server adds the access token.
+ * Example only: the calls the API calls tab can make, a form for each. Shared by the server (which builds and sends
+ * the request) and the page. No secrets here: the server adds the access token.
+ *
+ * A real integration calls the PartnerApi methods instead (server/crystal/partnerApi.ts).
  */
 
 export type ApiCallField = {

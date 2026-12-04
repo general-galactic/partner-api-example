@@ -81,7 +81,7 @@ function checkLinkLost(response: Response): void {
     if (response.status === 401) linkLostListener?.()
 }
 
-/** Asks this app's server to make a Partner API call (server/api-calls.ts) with the stored access token. */
+/** Asks this app's server to make a Partner API call (server/example/apiCalls.ts) with the stored access token. */
 export async function callApi(callId: string, values: Record<string, string>): Promise<ApiExchange> {
     const response = await fetch(`/api/crystal/calls/${callId}`, {
         method: 'POST',

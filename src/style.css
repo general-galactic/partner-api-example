@@ -178,3 +178,12 @@ pre.request { margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; word-brea
 .registration .settings-list dt { padding-top: 5px; }
 .button-small { min-height: 32px; padding: 0 12px; font-size: 14px; }
 .copy-row code { padding: 6px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); word-break: break-all; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.card-head h2 { margin: 0; }
+.icon-button {
+    display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
+    border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
+}
+.icon-button:hover, .icon-button.active { color: var(--text); border-color: var(--border); }
+.settings-summary { margin: 0 0 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }

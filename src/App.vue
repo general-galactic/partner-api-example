@@ -36,6 +36,23 @@ async function loadWebhooks() {
     }
 }
 
+/**
+ * Once the Partner API, client and webhook secret are all set, the settings fold away behind the gear. They stay open
+ * until then, since there's nothing else to do yet. Decided only once both have loaded, so they don't flash open.
+ */
+const configured = computed(() => Boolean(status.value?.clientId) && webhooks.value?.configured === true)
+const settingsOpen = ref(false)
+const showSettings = computed(() => status.value !== undefined && webhooks.value !== undefined && (!configured.value || settingsOpen.value))
+const webhookUrl = computed(() => webhooks.value?.publicUrl ? webhooks.value.publicUrl + webhooks.value.path : undefined)
+
+function host(url: string): string {
+    try {
+        return new URL(url).host
+    } catch {
+        return url
+    }
+}
+
 async function onDisconnect() {
     busy.value = true
     try {
@@ -94,14 +111,38 @@ onUnmounted(() => {
     <ResultBanner v-if="status?.lastResult" :result="status.lastResult" />
 
     <section class="card">
-      <h2>Crystal</h2>
-      <template v-if="status">
+      <div class="card-head">
+        <h2>Crystal</h2>
+        <button
+          v-if="configured"
+          type="button"
+          class="icon-button"
+          :class="{ active: settingsOpen }"
+          :aria-expanded="settingsOpen"
+          aria-controls="crystal-settings"
+          :title="settingsOpen ? 'Hide settings' : 'Settings'"
+          @click="settingsOpen = !settingsOpen"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="sr-only">Settings</span>
+        </button>
+      </div>
+      <!-- Folded: the hosts in use, so a new quick tunnel URL (Crystal needs updating) is still noticed -->
+      <p v-if="configured && !settingsOpen" class="muted delivery-meta settings-summary">
+        {{ host(status?.apiUrl ?? '') }} · webhooks to
+        <template v-if="webhookUrl">{{ host(webhookUrl) }}</template>
+        <template v-else>no public URL (start a tunnel or set PUBLIC_URL)</template>
+      </p>
+      <div v-if="status && webhooks && showSettings" id="crystal-settings">
         <CrystalRegistration :status="status" :webhooks="webhooks" />
         <hr class="divider">
         <ClientCredentials :status="status" @changed="load" />
-        <WebhookSecret v-if="webhooks" :webhooks="webhooks" @changed="loadWebhooks" />
+        <WebhookSecret :webhooks="webhooks" @changed="loadWebhooks" />
         <hr class="divider">
-      </template>
+      </div>
       <template v-if="status?.connected">
         <p class="connected">
           <span class="dot" aria-hidden="true" />

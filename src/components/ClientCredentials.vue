@@ -54,25 +54,11 @@ async function clear() {
         saving.value = false
     }
 }
-
-const copied = ref(false)
-async function copyRedirectUri() {
-    await navigator.clipboard.writeText(props.status.redirectUri)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 2000)
-}
 </script>
 
 <template>
   <form v-if="editing || !status.clientId" class="credentials" @submit.prevent="save">
-    <p class="muted">
-      Enter the Crystal Partner API to use, and your app's client ID and secret there. Register this redirect URI for
-      the app:
-    </p>
-    <div class="copy-row">
-      <code>{{ status.redirectUri }}</code>
-      <button type="button" class="button button-secondary" @click="copyRedirectUri">{{ copied ? 'Copied' : 'Copy' }}</button>
-    </div>
+    <p class="muted">Then enter the Partner API to use, and your app's client ID and secret there:</p>
     <label class="field">
       <span>Partner API URL</span>
       <input v-model="apiUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…">
@@ -116,6 +102,5 @@ async function copyRedirectUri() {
     <p v-if="status.connected" class="muted delivery-meta">
       Changing the URL or client ID disconnects the linked account in this example.
     </p>
-    <hr class="divider">
   </div>
 </template>

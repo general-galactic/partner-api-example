@@ -53,7 +53,7 @@ cp .env.example .env   # then set SESSION_SECRET
 npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
-Open http://localhost:5190, enter the Partner API URL and your client ID and secret in the **Crystal** card, and click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, the server saves them (and the webhook secret, and your session) in that database, so they survive a restart. With the default `memory`, enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
+Open http://localhost:5190. The **Crystal** card shows the redirect URI and webhook URL to enter for your app in Crystal. Enter the Partner API URL, your client ID and secret, and the webhook secret below them, then click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, the server saves them (and the webhook secret, and your session) in that database, so they survive a restart. With the default `memory`, enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
 
 If you work on Crystal itself: with crystal-api checked out next to this repo, `npm run oauth:test-partner -- setup --example` in `crystal-api/crystal-partner-api/server` registers this app with your local Partner API and prints its client ID and secret.
 
@@ -132,9 +132,9 @@ cloudflared tunnel --url http://localhost:5191
 ngrok http 5191
 ```
 
-1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Webhooks** tab shows it, with a Copy button: it finds a running ngrok tunnel to port 5191 (through the ngrok agent's local API on port 4040) or a cloudflared quick tunnel (through cloudflared's local metrics on port 20241) by itself. For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
-2. Paste the key into **Webhook secret** on the **Webhooks** tab and save. While you switch to a new key, enter both, separated by a space. It's saved like the client secret: in the database with `DATABASE=sqlite` or `postgres`, in memory (gone on restart) with `memory`. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any app.)
-3. The **Webhooks** card on http://localhost:5190 shows each request: whether it verified, how many signatures it had, and its payload.
+1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Crystal** card shows it, next to the redirect URI, with a Copy button: it finds a running ngrok tunnel to port 5191 (through the ngrok agent's local API on port 4040) or a cloudflared quick tunnel (through cloudflared's local metrics on port 20241) by itself. For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
+2. Paste the key into **Webhook secret** in the **Crystal** card and save. While you switch to a new key, enter both, separated by a space. It's saved like the client secret: in the database with `DATABASE=sqlite` or `postgres`, in memory (gone on restart) with `memory`. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any app.)
+3. Once an account is linked, the **Webhooks** tab shows each request: whether it verified, how many signatures it had, and its payload.
 
 The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it.
 

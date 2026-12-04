@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
-import type { ConnectionStatus } from '../server/api-types.js'
-import { connectUrl, disconnect, getStatus, onLinkLost } from './api.js'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import type { ConnectionStatus, WebhookStatus } from '../server/api-types.js'
+import { connectUrl, disconnect, getStatus, getWebhooks, onLinkLost } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
 import ClientCredentials from './components/ClientCredentials.vue'
+import CrystalRegistration from './components/CrystalRegistration.vue'
 import PoolsCard from './components/PoolsCard.vue'
 import ResultBanner from './components/ResultBanner.vue'
 import WebhookLog from './components/WebhookLog.vue'
+import WebhookSecret from './components/WebhookSecret.vue'
 
 const status = ref<ConnectionStatus>()
 const loadError = ref<string>()
@@ -16,6 +18,19 @@ async function load() {
     try {
         status.value = await getStatus()
         loadError.value = undefined
+    } catch (e) {
+        loadError.value = e instanceof Error ? e.message : String(e)
+    }
+}
+
+/** The webhook URL, secret and received webhooks, for the Crystal card and the Webhooks tab. Reloaded every few seconds. */
+const webhooks = ref<WebhookStatus>()
+const webhookCount = computed(() => webhooks.value?.deliveries.length ?? 0)
+let webhookTimer: ReturnType<typeof setInterval> | undefined
+
+async function loadWebhooks() {
+    try {
+        webhooks.value = await getWebhooks()
     } catch (e) {
         loadError.value = e instanceof Error ? e.message : String(e)
     }
@@ -40,7 +55,6 @@ const TABS: { id: Tab, label: string }[] = [
 
 /** In the URL hash, so a reload keeps the tab */
 const tab = ref<Tab>(tabFromHash())
-const webhookCount = ref(0)
 
 function tabFromHash(): Tab {
     const id = location.hash.slice(1)
@@ -58,10 +72,15 @@ function onHashChange() {
 
 onMounted(() => {
     void load()
+    void loadWebhooks()
+    webhookTimer = setInterval(() => void loadWebhooks(), 3000)
     onLinkLost(() => void load())
     window.addEventListener('hashchange', onHashChange)
 })
-onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
+onUnmounted(() => {
+    clearInterval(webhookTimer)
+    window.removeEventListener('hashchange', onHashChange)
+})
 </script>
 
 <template>
@@ -76,7 +95,13 @@ onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
 
     <section class="card">
       <h2>Crystal</h2>
-      <ClientCredentials v-if="status" :status="status" @changed="load" />
+      <template v-if="status">
+        <CrystalRegistration :status="status" :webhooks="webhooks" />
+        <hr class="divider">
+        <ClientCredentials :status="status" @changed="load" />
+        <WebhookSecret v-if="webhooks" :webhooks="webhooks" @changed="loadWebhooks" />
+        <hr class="divider">
+      </template>
       <template v-if="status?.connected">
         <p class="connected">
           <span class="dot" aria-hidden="true" />
@@ -124,7 +149,7 @@ onUnmounted(() => window.removeEventListener('hashchange', onHashChange))
       </div>
 
       <div v-show="tab === 'webhooks'" class="tab-panel" role="tabpanel">
-        <WebhookLog @count="count => webhookCount = count" />
+        <WebhookLog :status="webhooks" @changed="loadWebhooks" />
       </div>
     </div>
   </main>

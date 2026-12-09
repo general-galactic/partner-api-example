@@ -23,10 +23,6 @@ export class SqliteDatabase implements Database {
                 crystal_name TEXT,
                 crystal_linked_at TEXT
             );
-            CREATE TABLE IF NOT EXISTS settings (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            );
             CREATE TABLE IF NOT EXISTS sessions (
                 sid TEXT PRIMARY KEY,
                 data TEXT NOT NULL,
@@ -73,17 +69,6 @@ export class SqliteDatabase implements Database {
             WHERE crystal_link_id = ?
         `).run(linkId)
         return Promise.resolve(Number(changes))
-    }
-
-    getSetting(key: string): Promise<string | undefined> {
-        const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
-        return Promise.resolve(row?.value)
-    }
-
-    setSetting(key: string, value: string | null): Promise<void> {
-        if (value === null) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
-        else this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value)
-        return Promise.resolve()
     }
 
     getSession(sid: string, now: Date): Promise<string | undefined> {

@@ -12,24 +12,6 @@ export async function disconnect(): Promise<void> {
     if (!response.ok) throw new Error(`POST /api/crystal/disconnect returned ${response.status}`)
 }
 
-/** Sets the Partner API URL, client ID and secret. Rejects with the server's message if one is missing or invalid. */
-export async function setCredentials(apiUrl: string, clientId: string, clientSecret: string): Promise<void> {
-    const response = await fetch('/api/crystal/credentials', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ apiUrl, clientId, clientSecret }),
-    })
-    if (!response.ok) {
-        const body = await response.json().catch(() => undefined) as { error?: string } | undefined
-        throw new Error(body?.error ?? `PUT /api/crystal/credentials returned ${response.status}`)
-    }
-}
-
-export async function clearCredentials(): Promise<void> {
-    const response = await fetch('/api/crystal/credentials', { method: 'DELETE' })
-    if (!response.ok) throw new Error(`DELETE /api/crystal/credentials returned ${response.status}`)
-}
-
 /** A full-page navigation, not fetch: the user has to see Crystal's login and consent pages. */
 export const connectUrl = '/api/crystal/connect'
 
@@ -52,19 +34,6 @@ export async function setWebhookTestResponse(testResponse: WebhookTestResponse):
         body: JSON.stringify({ response: testResponse }),
     })
     if (!response.ok) throw new Error(`PUT /api/webhooks/test-response returned ${response.status}`)
-}
-
-/** Sets the webhook signing key(s), or clears them with ''. Rejects with the server's message for an invalid key. */
-export async function setWebhookSecrets(secrets: string): Promise<void> {
-    const response = await fetch('/api/webhooks/secrets', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ secrets }),
-    })
-    if (!response.ok) {
-        const body = await response.json().catch(() => undefined) as { error?: string } | undefined
-        throw new Error(body?.error ?? `PUT /api/webhooks/secrets returned ${response.status}`)
-    }
 }
 
 /**
@@ -94,7 +63,7 @@ export async function callApi(callId: string, values: Record<string, string>): P
     return body as ApiExchange
 }
 
-/** Your pools (server/pools.ts), kept in this app's database */
+/** Your pools (server/example/pools.ts, linked to Crystal by server/crystal/vesselLinks.ts), kept in this app's database */
 export async function getPools(): Promise<PoolsStatus> {
     return await send<PoolsStatus>('GET', '/api/pools')
 }

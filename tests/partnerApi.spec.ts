@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ApiExchange } from '../server/api-types.js'
+import type { ApiExchange } from '../server/crystal/partnerApi.js'
 import { CrystalApiError } from '../server/crystal/errors.js'
 import { PartnerApi } from '../server/crystal/partnerApi.js'
 

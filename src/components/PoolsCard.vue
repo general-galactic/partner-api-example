@@ -4,6 +4,7 @@ import type { ApiExchange, Pool, PoolsStatus, PoolStatusResult } from '../../ser
 import { addPool, deletePool, getPools, getPoolStatus, linkPool, unlinkPool } from '../api.js'
 import type { PartnerReading, PartnerVessel } from '../../server/crystal/types.js'
 import ApiExchangeView from './ApiExchangeView.vue'
+import CopyIcon from './CopyIcon.vue'
 import CrystalPoolFinder from './CrystalPoolFinder.vue'
 
 /**
@@ -13,7 +14,8 @@ import CrystalPoolFinder from './CrystalPoolFinder.vue'
  *    (PUT /v1/vessels/:publicVesselId/externalId) and remembers the link.
  * 3. Open a linked pool to see its water status (GET /v1/vessels/linked/:externalId, by your ID).
  */
-const props = defineProps<{ connected: boolean }>()
+/** `lastWebhookAt`: when this server last received a webhook. A vessel.unlinked or partner.revoked changes the pools. */
+const props = defineProps<{ connected: boolean, lastWebhookAt?: string }>()
 
 const status = ref<PoolsStatus>()
 const selectedId = ref<string>()
@@ -30,10 +32,14 @@ const selected = computed(() => status.value?.pools.find(pool => pool.id === sel
 onMounted(load)
 // Linking or disconnecting a Crystal account changes which pools can be used
 watch(() => props.connected, load)
+// A webhook can unlink a pool on the server: reload so the page doesn't keep showing it linked
+watch(() => props.lastWebhookAt, load)
 
 async function load() {
     try {
         status.value = await getPools()
+        // The open pool's water status is only good while it's linked
+        if (poolStatus.value && !selected.value?.crystal) poolStatus.value = undefined
     } catch (e) {
         error.value = message(e)
     }
@@ -173,18 +179,19 @@ function message(e: unknown): string {
 
         <p v-if="status && status.pools.length === 0" class="muted">No pools yet.</p>
         <ul v-else class="pools">
-          <li v-for="pool in status?.pools ?? []" :key="pool.id" class="pool-row">
-            <button type="button" class="pool" :class="{ selected: pool.id === selectedId }" @click="select(pool)">
-              <span class="pool-name">
+          <!-- The whole card selects the pool (the name button's ::after covers it); the copy and delete buttons sit above -->
+          <li v-for="pool in status?.pools ?? []" :key="pool.id" class="pool pool-card" :class="{ selected: pool.id === selectedId }">
+            <span class="pool-name">
+              <button type="button" class="pool-select" :aria-pressed="pool.id === selectedId" @click="select(pool)">
                 <strong>{{ pool.name }}</strong>
-                <span v-if="isUsable(pool)" class="chip chip-success">LINKED</span>
-                <span v-else-if="pool.crystal" class="chip chip-warning">Linked, old account</span>
-              </span>
-              <span class="muted delivery-meta">
-                <code>{{ pool.id }}</code>
-                <template v-if="pool.crystal"> · Crystal: {{ pool.crystal.name }}</template>
-              </span>
-            </button>
+              </button>
+              <span v-if="isUsable(pool)" class="chip chip-success">LINKED</span>
+              <span v-else-if="pool.crystal" class="chip chip-warning">Linked, old account</span>
+            </span>
+            <span class="muted delivery-meta">
+              <code>{{ pool.id }}</code><CopyIcon :value="pool.id" label="Copy your pool ID" />
+              <template v-if="pool.crystal"> · Crystal: {{ pool.crystal.name }}</template>
+            </span>
             <button
               v-if="!pool.crystal"
               type="button"
@@ -207,7 +214,7 @@ function message(e: unknown): string {
         <template v-else>
           <div class="pool-detail-head">
             <h3>{{ selected.name }}</h3>
-            <span class="muted delivery-meta">Your ID <code>{{ selected.id }}</code>, sent to Crystal as externalId</span>
+            <span class="muted delivery-meta">Your ID <code>{{ selected.id }}</code><CopyIcon :value="selected.id" label="Copy your pool ID" />, sent to Crystal as externalId</span>
           </div>
           <p v-if="error" class="banner banner-error">{{ error }}</p>
 

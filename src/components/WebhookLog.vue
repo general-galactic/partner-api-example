@@ -38,7 +38,7 @@ function chip(delivery: WebhookDelivery): { text: string, kind: string } {
     <h2>Webhooks</h2>
     <template v-if="status">
       <p v-if="!status.configured" class="banner banner-warning">
-        No webhook secret yet, so every webhook is rejected (503). Enter it in the Crystal card above.
+        No webhook secret yet, so every webhook is rejected (503). Set CRYSTAL_WEBHOOK_SECRET in .env and restart the server.
       </p>
 
       <label class="field">

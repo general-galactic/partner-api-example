@@ -1,5 +1,4 @@
 import { Webhook, WebhookVerificationError } from 'standardwebhooks'
-import type { ReceivedRequest, WebhookDelivery, WebhookTestResponse } from '../api-types.js'
 
 /**
  * Receives Crystal's webhooks. Crystal follows the Standard Webhooks spec (https://www.standardwebhooks.com), so any
@@ -16,19 +15,21 @@ import type { ReceivedRequest, WebhookDelivery, WebhookTestResponse } from '../a
  * The route is in server/crystal/webhookEvents.ts, with what to do for each event type.
  */
 
-export const WEBHOOK_TEST_RESPONSES: readonly WebhookTestResponse[] = ['ok', 'error', 'gone', 'slow', 'redirect']
-
-export function isWebhookTestResponse(value: unknown): value is WebhookTestResponse {
-    return WEBHOOK_TEST_RESPONSES.includes(value as WebhookTestResponse)
-}
-
 /** A key that the standardwebhooks library can't use */
 export class InvalidWebhookSecretError extends Error {}
 
 /** A verified event. Ignore types you don't know: Crystal may add new ones. */
 export type CrystalWebhookEvent = { type: string, [field: string]: unknown }
 
-type Headers = Record<string, string | string[] | undefined>
+export type WebhookHeaders = Record<string, string | string[] | undefined>
+
+/** verify()'s answer: the event, or why the request was rejected and the status to answer with */
+export type WebhookVerification =
+    | { verified: true, webhookId: string, event: CrystalWebhookEvent, /** Which of your keys verified it: 1 is the first */ verifiedWithKey: number }
+    | { verified: false, /** 400: malformed. 401: bad signature or too old. 503: no key set. */ status: 400 | 401 | 503, error: string }
+
+/** receive()'s answer: the status to answer Crystal with, and the event to handle (none for a rejection or a duplicate) */
+export type WebhookReceipt = { status: number, event?: CrystalWebhookEvent, error?: string }
 
 /** How long to remember a handled webhook-id. Crystal's retries for one event are over well within a day. */
 const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -43,21 +44,15 @@ export class WebhookReceiver {
     private hints: string[] = []
     /** webhook-id to when it was handled. A real integration keeps this in its database. */
     private readonly handled = new Map<string, number>()
-    /** Example only, for testing: how to answer verified webhooks. A real integration always handles them and answers 2xx. */
-    testResponse: WebhookTestResponse = 'ok'
 
-    /**
-     * `secrets`: your webhook signing keys, whsec_… Throws if one isn't a valid key.
-     * `onEvent`: called once per verified, new event.
-     */
-    constructor(secrets: string[], private readonly onEvent: (event: CrystalWebhookEvent) => void, private readonly now: () => number = Date.now) {
+    /** `secrets`: your webhook signing keys, whsec_…, from your secret store. Throws if one isn't a valid key. */
+    constructor(secrets: string[], private readonly now: () => number = Date.now) {
         this.setSecrets(secrets)
     }
 
     /**
-     * Replaces the signing keys. Throws, keeping the old keys, if one isn't a valid key. An empty list rejects every
-     * webhook until keys are set again. A real integration loads its key from its secret store; this example takes it
-     * from its page so a hosted copy can be pointed at any app.
+     * Replaces the signing keys, e.g. to add the new key while Crystal rotates yours. Throws, keeping the old keys, if
+     * one isn't a valid key. An empty list rejects every webhook until keys are set again.
      */
     setSecrets(secrets: string[]): void {
         const verifiers = secrets.map(secret => {
@@ -84,77 +79,49 @@ export class WebhookReceiver {
     }
 
     /**
-     * Verifies one request, and hands a new event to `onEvent`. Returns what happened, with the status to answer
-     * (`status`). `request` is the method and URL, kept with the headers and body only so the example's page can show
-     * the whole request.
+     * Verifies one request and skips duplicates: returns the status to answer with, and the event when it's verified
+     * and new. Each event is returned once, so handle it once.
      */
-    receive(body: Uint8Array, headers: Headers, request: { method: string, url: string } = { method: 'POST', url: '' }): WebhookDelivery {
+    receive(body: Uint8Array, headers: WebhookHeaders): WebhookReceipt {
+        const verification = this.verify(body, headers)
+        if (!verification.verified) return { status: verification.status, error: verification.error }
+
+        this.forgetOldIds()
+        // A retry of an event already handled: answer 2xx so Crystal stops retrying, but don't handle it again
+        if (this.handled.has(verification.webhookId)) return { status: 200 }
+        this.handled.set(verification.webhookId, this.now())
+        return { status: 200, event: verification.event }
+    }
+
+    /** Checks the signature and timestamp only. It doesn't skip duplicates or mark the event handled: receive() does. */
+    verify(body: Uint8Array, headers: WebhookHeaders): WebhookVerification {
+        if (this.verifiers.length === 0) return { verified: false, status: 503, error: 'No webhook signing key is set' }
+
         const id = header(headers, 'webhook-id')
         const timestamp = header(headers, 'webhook-timestamp')
         const signature = header(headers, 'webhook-signature')
-        const delivery: WebhookDelivery = {
-            request: { ...request, headers: flattenHeaders(headers), body: new TextDecoder().decode(body) },
-            webhookId: id ?? null,
-            receivedAt: new Date(this.now()).toISOString(),
-            type: null,
-            verified: false,
-            signatureCount: signature?.split(' ').filter(s => s.startsWith('v1,')).length ?? 0,
-            duplicate: false,
-            status: 401,
-            response: 'rejected',
-        }
-
-        if (this.verifiers.length === 0) {
-            delivery.error = 'No webhook secret is set. Enter it in the Crystal card.'
-            delivery.status = 503
-            return delivery
-        }
         if (id === undefined || timestamp === undefined || signature === undefined) {
-            delivery.error = 'Missing webhook-id, webhook-timestamp or webhook-signature'
-            delivery.status = 400
-            return delivery
+            return { verified: false, status: 400, error: 'Missing webhook-id, webhook-timestamp or webhook-signature' }
         }
 
-        let event: CrystalWebhookEvent | undefined
+        let error = ''
         for (const [index, verifier] of this.verifiers.entries()) {
             try {
                 const payload = verifier.verify(body, { 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signature })
-                if (!isEvent(payload)) {
-                    delivery.error = 'The body isn\'t a JSON object with a type'
-                    delivery.status = 400
-                    return delivery
-                }
-                event = payload
-                delivery.verifiedWithKey = index + 1
-                break
+                if (!isEvent(payload)) return { verified: false, status: 400, error: 'The body isn\'t a JSON object with a type' }
+                return { verified: true, webhookId: id, event: payload, verifiedWithKey: index + 1 }
             } catch (e) {
                 if (!(e instanceof WebhookVerificationError) && !(e instanceof SyntaxError)) throw e
-                delivery.error = e instanceof SyntaxError ? 'The body isn\'t JSON' : e.message
+                error = e instanceof SyntaxError ? 'The body isn\'t JSON' : e.message
             }
         }
-        if (event === undefined) return delivery
+        return { verified: false, status: 401, error }
+    }
 
-        delivery.verified = true
-        delete delivery.error
-        delivery.type = event.type
-        delivery.payload = event
-        delivery.response = this.testResponse
-
-        if (this.testResponse !== 'ok') {
-            // Testing: answer as if handling failed. The event isn't marked handled, so Crystal's retry is handled.
-            delivery.status = testStatus(this.testResponse)
-            return delivery
-        }
-
+    /** Whether receive() already returned this event (within the last day) */
+    hasHandled(webhookId: string): boolean {
         this.forgetOldIds()
-        delivery.status = 200
-        if (this.handled.has(id)) {
-            delivery.duplicate = true
-            return delivery
-        }
-        this.handled.set(id, this.now())
-        this.onEvent(event)
-        return delivery
+        return this.handled.has(webhookId)
     }
 
     private forgetOldIds(): void {
@@ -165,31 +132,7 @@ export class WebhookReceiver {
     }
 }
 
-/** The status each test response answers with. `slow` answers 200, but only after Crystal has stopped waiting. */
-function testStatus(response: WebhookTestResponse): number {
-    switch (response) {
-        case 'ok':
-        case 'slow': return 200
-        case 'error': return 500
-        case 'gone': return 410
-        case 'redirect': return 302
-    }
-}
-
-/** Keys as typed on the page: one, or several separated by spaces or commas while you switch keys. */
-export function parseWebhookSecrets(value: string | undefined): string[] {
-    return (value ?? '').split(/[\s,]+/).filter(secret => secret !== '')
-}
-
-function flattenHeaders(headers: Headers): ReceivedRequest['headers'] {
-    const flat: ReceivedRequest['headers'] = {}
-    for (const [name, value] of Object.entries(headers)) {
-        if (value !== undefined) flat[name.toLowerCase()] = Array.isArray(value) ? value.join(', ') : value
-    }
-    return flat
-}
-
-function header(headers: Headers, name: string): string | undefined {
+function header(headers: WebhookHeaders, name: string): string | undefined {
     const value = headers[name]
     return Array.isArray(value) ? value[0] : value
 }

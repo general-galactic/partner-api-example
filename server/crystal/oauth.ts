@@ -11,7 +11,7 @@ import type { TokenResponse } from './types.js'
  * 3. Crystal sends the browser back to your redirect URI with ?code&state. checkState() it, then exchangeCode().
  * 4. Store the tokens and link_id. refresh() before the access token expires; revoke() to disconnect.
  *
- * The routes that do this are in server/linking.ts.
+ * The routes that do this are in server/crystal/linking.ts.
  */
 
 export { requestedScopes }
@@ -72,23 +72,23 @@ export function grantedScopes(tokens: TokenResponse): string[] {
 /** Crystal's OAuth endpoints. Throws CrystalApiError when Crystal refuses. */
 export class CrystalOAuth {
     /**
-     * `settings`: your Partner API URL, client ID and secret. A real integration reads them from its config and secret
-     * store; this example takes them from its page (server/example/settings.ts).
+     * `settings`: your Partner API URL, client ID and secret, from your config (this example's .env). Keep the secret in
+     * a secret manager in production.
      * `redirectUri`: registered with Crystal for your client. It must match exactly.
      */
-    constructor(private readonly settings: () => CrystalAppSettings, readonly redirectUri: string) {}
+    constructor(private readonly settings: CrystalAppSettings, readonly redirectUri: string) {}
 
     get apiUrl(): string {
-        return this.settings().apiUrl
+        return this.settings.apiUrl
     }
 
     get clientId(): string {
-        return this.settings().clientId
+        return this.settings.clientId
     }
 
     /** Where to send the user's browser to link their Crystal account. */
     authorizeUrl(state: string, codeChallenge: string, scopes: readonly string[] = requestedScopes): string {
-        const { apiUrl, clientId } = this.settings()
+        const { apiUrl, clientId } = this.settings
         const url = new URL(`${apiUrl}/v1/oauth/authorize`)
         url.search = new URLSearchParams({
             client_id: clientId,
@@ -134,13 +134,13 @@ export class CrystalOAuth {
     }
 
     private clientCredentials(): { client_id: string, client_secret: string } {
-        const { clientId, clientSecret } = this.settings()
+        const { clientId, clientSecret } = this.settings
         return { client_id: clientId, client_secret: clientSecret }
     }
 
     /** The token endpoints take a form post, not JSON */
     private async post<T>(path: string, form: Record<string, string>): Promise<T> {
-        const response = await fetch(`${this.settings().apiUrl}${path}`, {
+        const response = await fetch(`${this.settings.apiUrl}${path}`, {
             method: 'POST',
             headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams(form).toString(),

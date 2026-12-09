@@ -1,9 +1,15 @@
+import type { CrystalAppSettings } from './crystal/oauth.js'
 import { DATABASE_KINDS, type DatabaseConfig, type DatabaseKind } from './db/Database.js'
 
 /** Settings from .env (see .env.example). */
 export type Config = {
-    /** Prefills the Partner API URL on the page (CRYSTAL_API_URL). Optional: the URL is entered on the page. */
-    crystalApiUrl?: string
+    /** The Partner API URL (CRYSTAL_API_URL), and your app's client ID and secret there (CRYSTAL_CLIENT_ID, CRYSTAL_CLIENT_SECRET) */
+    crystal: CrystalAppSettings
+    /**
+     * Your webhook signing keys (CRYSTAL_WEBHOOK_SECRET): one whsec_… key, or two separated by a space while you switch
+     * keys. Optional: webhooks are rejected until it's set.
+     */
+    webhookSecrets: string[]
     appUrl: string
     sessionSecret: string
     port: number
@@ -26,7 +32,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
 
     const config: Config = {
-        crystalApiUrl: env.CRYSTAL_API_URL?.replace(/\/$/, '') || undefined,
+        crystal: {
+            apiUrl: apiUrlSetting(required('CRYSTAL_API_URL')),
+            clientId: required('CRYSTAL_CLIENT_ID'),
+            clientSecret: required('CRYSTAL_CLIENT_SECRET'),
+        },
+        webhookSecrets: (env.CRYSTAL_WEBHOOK_SECRET ?? '').split(/[\s,]+/).filter(secret => secret !== ''),
         appUrl: required('APP_URL').replace(/\/$/, ''),
         sessionSecret: required('SESSION_SECRET'),
         port: Number(env.PORT ?? 5191),
@@ -38,6 +49,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         throw new Error(`Missing ${missing.join(', ')}. Copy .env.example to .env and fill it in.`)
     }
     return config
+}
+
+/** A Partner API base URL: http(s) only, without a trailing slash, query or fragment. Blank stays blank (reported missing). */
+function apiUrlSetting(value: string): string {
+    if (value === '') return value
+    let url: URL
+    try {
+        url = new URL(value.trim())
+    } catch {
+        throw new Error(`CRYSTAL_API_URL must be a URL, not ${value}`)
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`CRYSTAL_API_URL must start with https:// (or http:// locally), not ${value}`)
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, '')
 }
 
 /** true/false (also 1/0, yes/no). Unset or blank: `fallback`. */

@@ -24,6 +24,8 @@ export type RequestBody<Operation extends keyof operations> = operations[Operati
 
 export type TokenResponse = OkBody<'tokenV1'>
 export type LinkInfo = OkBody<'getLinkV1'>
+/** The linked Crystal account, from GET /v1/oauth/link */
+export type LinkedAccount = LinkInfo['account']
 export type VesselSearchResult = OkBody<'postVesselsSearchV1'>
 export type VesselQRSearchResult = OkBody<'postVesselsSearchQRV1'>
 export type LinkVesselResult = OkBody<'putVesselExternalIdV1'>

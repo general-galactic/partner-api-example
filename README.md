@@ -4,20 +4,20 @@ A small example partner app that links a [Crystal](https://crystalwatermonitor.c
 
 It's a Vue 3 app with a small Express server. The server matters: it holds your client secret, the PKCE verifier and state, and the tokens. None of them ever reach the browser.
 
-New to the Partner API? Start with the [developer docs](https://developer.crystalwatermonitor.com/partner-api/): the [quickstart](https://developer.crystalwatermonitor.com/partner-api/quickstart) says how to get your client ID and secret and gives the Partner API URL to enter, and the guides cover each step this example takes.
+New to the Partner API? Start with the [developer docs](https://developer.crystalwatermonitor.com/partner-api/): the [quickstart](https://developer.crystalwatermonitor.com/partner-api/quickstart) says how to get your client ID and secret and gives the Partner API URL to put in `.env`, and the guides cover each step this example takes.
 
 ## Where's the code for…
 
-The Crystal integration itself, the part every partner writes, is in [`server/crystal/`](server/crystal/). [`server/linking.ts`](server/linking.ts) and [`server/pools.ts`](server/pools.ts) are this app's routes that use it. [`server/example/`](server/example/) is only for the example's page (settings typed into the page, the API calls tab, the webhook list), so a real integration has nothing like it.
+The Crystal integration, the part every partner writes, is all in [`server/crystal/`](server/crystal/): the OAuth calls, the routes that link an account, the Partner API client, linking your pools to Crystal pools, and receiving webhooks. [`server/example/`](server/example/) is only for the example's page (settings typed into the page, stand-in pools, the API calls tab, the webhook list and its test responses), so a real integration has nothing like it. [`server/db/`](server/db/) stands in for your database.
 
 | To… | Look at |
 | --- | --- |
-| Send the user to Crystal to link their account (state + PKCE) | `startAuthorization()`, `CrystalOAuth.authorizeUrl()` in [`server/crystal/oauth.ts`](server/crystal/oauth.ts); the `/api/crystal/connect` route in [`server/linking.ts`](server/linking.ts) |
-| Handle the redirect back and get tokens | `checkState()`, `CrystalOAuth.exchangeCode()`; the `/api/crystal/callback` route in [`server/linking.ts`](server/linking.ts) |
+| Send the user to Crystal to link their account (state + PKCE) | `startAuthorization()`, `CrystalOAuth.authorizeUrl()` in [`server/crystal/oauth.ts`](server/crystal/oauth.ts); the `/api/crystal/connect` route in [`server/crystal/linking.ts`](server/crystal/linking.ts) |
+| Handle the redirect back and get tokens | `checkState()`, `CrystalOAuth.exchangeCode()`; the `/api/crystal/callback` route in [`server/crystal/linking.ts`](server/crystal/linking.ts) |
 | Keep the access token fresh, and retry on `invalid_token` | `LinkedAccounts.withApi()` in [`server/crystal/linkedAccounts.ts`](server/crystal/linkedAccounts.ts) |
 | Call the Partner API | `PartnerApi` in [`server/crystal/partnerApi.ts`](server/crystal/partnerApi.ts): one method per endpoint |
-| Map a Crystal pool to yours, read it, unmap it | [`server/pools.ts`](server/pools.ts) |
-| Disconnect (revoke) | `CrystalOAuth.revoke()`; the `/api/crystal/disconnect` route in [`server/linking.ts`](server/linking.ts) |
+| Map a Crystal pool to yours, read it, unmap it | [`server/crystal/vesselLinks.ts`](server/crystal/vesselLinks.ts) |
+| Disconnect (revoke) | `CrystalOAuth.revoke()`; the `/api/crystal/disconnect` route in [`server/crystal/linking.ts`](server/crystal/linking.ts) |
 | Verify webhooks and skip duplicates | `WebhookReceiver` in [`server/crystal/webhooks.ts`](server/crystal/webhooks.ts) |
 | Act on each webhook event (`vessel.unlinked`, `partner.revoked`, …) | `handleWebhookEvent()` in [`server/crystal/webhookEvents.ts`](server/crystal/webhookEvents.ts) |
 | Handle Crystal's error codes | `CrystalApiError` in [`server/crystal/errors.ts`](server/crystal/errors.ts) |
@@ -43,7 +43,7 @@ Browser            This app's server                    Crystal
    |<---------------------| 302 back to the app             |
 ```
 
-The routes are in [`server/linking.ts`](server/linking.ts), and the OAuth calls, state and PKCE in [`server/crystal/oauth.ts`](server/crystal/oauth.ts).
+The routes are in [`server/crystal/linking.ts`](server/crystal/linking.ts), and the OAuth calls, state and PKCE in [`server/crystal/oauth.ts`](server/crystal/oauth.ts).
 
 ## Running it
 
@@ -51,11 +51,11 @@ You need Node 24 and a Crystal client ID and secret whose registered redirect UR
 
 ```sh
 npm install
-cp .env.example .env   # then set SESSION_SECRET
+cp .env.example .env   # then set CRYSTAL_API_URL, CRYSTAL_CLIENT_ID, CRYSTAL_CLIENT_SECRET and SESSION_SECRET
 npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
-Open http://localhost:5190. The **Crystal** card shows the redirect URI and webhook URL to enter for your app in Crystal. Enter the Partner API URL, your client ID and secret, and the webhook secret below them, then click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, the server saves them (and the webhook secret, and your session) in that database, so they survive a restart. With the default `memory`, enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
+Open http://localhost:5190. The **Crystal** card shows the redirect URI and webhook URL to enter for your app in Crystal, and the Partner API, client ID and webhook key the server is using (only the secrets' last 4 characters). Click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, your session (and so the linked account) survives a restart; with the default `memory`, link again after one.
 
 | Script | |
 | --- | --- |
@@ -76,7 +76,7 @@ There are two ways to try the API once an account is linked.
 2. **Link it.** Find the matching Crystal pool by searching by name or monitor ID, or by scanning the monitor's QR code with your camera, and pick it. This app's server sends your ID and name to Crystal with `PUT /v1/vessels/:publicVesselId/externalId`, which also turns on webhook events for the pool, and then remembers the link.
 3. **Open a linked pool** to see its water status and latest readings, asked for by your own ID: `GET /v1/vessels/linked/:externalId`.
 
-A `vessel.unlinked` or `partner.revoked` webhook, or disconnecting the Crystal account, makes the app forget the link. The server side is in [`server/pools.ts`](server/pools.ts), and the page in [`src/components/PoolsCard.vue`](src/components/PoolsCard.vue). The scanner (using [jsQR](https://github.com/cozmo/jsQR)) is in [`src/components/QrScanner.vue`](src/components/QrScanner.vue). Send the QR code's text to Crystal as is: Crystal reads several code formats, so don't parse it yourself. Browsers only allow the camera on `https://` pages and on `localhost`.
+A `vessel.unlinked` or `partner.revoked` webhook, or disconnecting the Crystal account, makes the app forget the link. The server side is in [`server/crystal/vesselLinks.ts`](server/crystal/vesselLinks.ts) (your pools themselves, in this example, are in [`server/example/pools.ts`](server/example/pools.ts)), and the page in [`src/components/PoolsCard.vue`](src/components/PoolsCard.vue). The scanner (using [jsQR](https://github.com/cozmo/jsQR)) is in [`src/components/QrScanner.vue`](src/components/QrScanner.vue). Send the QR code's text to Crystal as is: Crystal reads several code formats, so don't parse it yourself. Browsers only allow the camera on `https://` pages and on `localhost`.
 
 The **API calls** card can make each Partner API call: search the account's pools, map one to your own ID, read its status and water history, rename it and unmap it. The forms share their values, and a search fills in `publicVesselId` for the mapping call. Each call shows the request as sent (with the access token hidden) and Crystal's response.
 
@@ -135,10 +135,10 @@ ngrok http 5191
 ```
 
 1. Give Crystal `https://<your tunnel host>/api/webhooks/crystal` as your webhook URL. The **Crystal** card shows it, next to the redirect URI, with a Copy button: it finds a running ngrok tunnel to port 5191 (through the ngrok agent's local API on port 4040) or a cloudflared quick tunnel (through cloudflared's local metrics on port 20241) by itself. For another tunnel or a deployed server, set `PUBLIC_URL` in `.env`. Tunnel detection only makes sense locally: it's off when `NODE_ENV=production` (`npm start`), and `DETECT_TUNNEL=false` turns it off anywhere. Crystal gives you a signing key (`whsec_…`).
-2. Paste the key into **Webhook secret** in the **Crystal** card and save. While you switch to a new key, enter both, separated by a space. It's saved like the client secret: in the database with `DATABASE=sqlite` or `postgres`, in memory (gone on restart) with `memory`. (A real integration loads its key from its secret store; the example takes it from the page so a hosted copy can be pointed at any app.)
+2. Set `CRYSTAL_WEBHOOK_SECRET` in `.env` to the key and restart the server. While you switch to a new key, set both, separated by a space.
 3. Once an account is linked, the **Webhooks** tab shows each request: whether it verified, how many signatures it had, and its payload.
 
-The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it.
+The card's **Answer with** menu sets how the receiver answers, so you can watch what Crystal does with each answer: a 500, a 410, a redirect, or an answer that comes too late. It's only for testing, so a real receiver has nothing like it: it's in [`server/example/webhookInspector.ts`](server/example/webhookInspector.ts), which runs before the real route.
 
 ## What a real integration should do differently
 
@@ -148,7 +148,7 @@ This example keeps things simple so it's easy to read. In production:
 - **Refresh tokens rotate.** Every refresh returns a new refresh token, and the old one stops working. Save the new one before you use the new access token. Refresh from one place, under a lock shared by all your servers, so two refreshes never race.
 - **Keep state unguessable, single use, short lived and tied to the user's session.** Never put account IDs or anything meaningful in it. Otherwise someone can attach their Crystal account to your user's account.
 - **Use a real session store** (Redis, your database), not express-session's default MemoryStore. The example's database store keeps sessions in plain text, tokens included: encrypt them, or keep tokens out of the session.
-- **Keep your client secret and webhook secret in a secret manager,** loaded at startup. The example takes them from its page and saves them in its database only so one copy can be pointed at any app.
+- **Keep your client secret and webhook secret in a secret manager,** loaded at startup, not in a `.env` file.
 - **Only ask for the scopes you use,** and always the same ones (`requestedScopes` in [`server/crystal/scopes.ts`](server/crystal/scopes.ts)). The example lets you tick scopes before linking only to try the API with different ones.
 - **Keep handled webhook IDs in your database,** not in memory, so duplicates are skipped across restarts and servers.
 - **Handle `reauth_required`.** If a link needs re-approval, mark it disconnected and ask the user to link again. Don't retry automatically.

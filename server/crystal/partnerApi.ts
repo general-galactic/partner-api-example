@@ -1,7 +1,26 @@
-import type { ApiExchange } from '../api-types.js'
 import { CrystalApiError, errorFromResponse } from './errors.js'
 import { CRYSTAL_API_VERSION } from './version.js'
 import type { LinkedVesselResult, LinkInfo, LinkVesselResult, OkBody, RequestBody, VesselQRSearchResult, VesselSearchResult } from './types.js'
+
+/** One call to the Partner API, as sent and as answered. The access token is hidden. */
+export type ApiExchange = {
+    request: {
+        method: string
+        url: string
+        headers: Record<string, string>
+        body?: string
+    }
+    /** Missing when the request never got an answer (network error) */
+    response?: {
+        status: number
+        statusText: string
+        headers: Record<string, string>
+        /** As received */
+        body: string
+        durationMs: number
+    }
+    error?: string
+}
 
 /**
  * The Crystal Partner API, called with one link's access token. Each method is one endpoint. Throws CrystalApiError
@@ -14,8 +33,7 @@ import type { LinkedVesselResult, LinkInfo, LinkVesselResult, OkBody, RequestBod
  */
 export class PartnerApi {
     /**
-     * `onExchange`: called with each request and response, so the example's page can show them. A real integration
-     * leaves it out (or logs).
+     * `onExchange`: called with each request and response, e.g. to log them. (This example's page shows them.)
      */
     constructor(private readonly apiUrl: string, private readonly accessToken: string, private readonly onExchange?: (exchange: ApiExchange) => void) {}
 

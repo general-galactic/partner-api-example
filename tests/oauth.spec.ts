@@ -36,7 +36,7 @@ describe('checkState', () => {
 })
 
 const settings = { apiUrl: 'http://crystal.test', clientId: 'client-1', clientSecret: 'secret-1' }
-const oauth = new CrystalOAuth(() => settings, 'http://localhost:5190/api/crystal/callback')
+const oauth = new CrystalOAuth(settings, 'http://localhost:5190/api/crystal/callback')
 
 describe('CrystalOAuth', () => {
     afterEach(() => {
@@ -99,12 +99,6 @@ describe('CrystalOAuth', () => {
     it('reads the OAuth error shape', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'code expired' }), { status: 400 })))
         await expect(oauth.exchangeCode('c', 'v')).rejects.toMatchObject({ status: 400, code: 'invalid_grant', message: 'code expired' })
-    })
-
-    it('throws whatever the settings throw when there are none', async () => {
-        const unset = new CrystalOAuth(() => { throw new Error('no settings') }, 'http://localhost/cb')
-        expect(() => unset.authorizeUrl('s', 'c')).toThrow('no settings')
-        await expect(unset.refresh('r')).rejects.toThrow('no settings')
     })
 })
 

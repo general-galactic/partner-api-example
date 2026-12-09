@@ -4,7 +4,6 @@ import type { Database, Pool, PoolLink } from './Database.js'
 export class MemoryDatabase implements Database {
     readonly kind = 'memory'
     private readonly pools = new Map<string, Pool>()
-    private readonly settings = new Map<string, string>()
     private readonly sessions = new Map<string, { data: string, expiresAt: Date }>()
 
     listPools(): Promise<Pool[]> {
@@ -44,16 +43,6 @@ export class MemoryDatabase implements Database {
             }
         }
         return Promise.resolve(count)
-    }
-
-    getSetting(key: string): Promise<string | undefined> {
-        return Promise.resolve(this.settings.get(key))
-    }
-
-    setSetting(key: string, value: string | null): Promise<void> {
-        if (value === null) this.settings.delete(key)
-        else this.settings.set(key, value)
-        return Promise.resolve()
     }
 
     getSession(sid: string, now: Date): Promise<string | undefined> {

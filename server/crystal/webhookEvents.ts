@@ -1,13 +1,9 @@
 import express from 'express'
-import type { WebhookDelivery } from '../api-types.js'
 import type { Database } from '../db/Database.js'
 import type { CrystalWebhookEvent, WebhookReceiver } from './webhooks.js'
 
 /** Where Crystal POSTs webhooks. Give Crystal your public HTTPS origin followed by this path. */
 export const WEBHOOK_PATH = '/api/webhooks/crystal'
-
-/** How long the `slow` test response waits before answering: longer than Crystal waits for an answer */
-const SLOW_RESPONSE_MS = 15_000
 
 /**
  * Handles a verified, new webhook event. Called once per event, after duplicates are skipped, and after Crystal has
@@ -48,29 +44,18 @@ export async function handleWebhookEvent(db: Database, event: CrystalWebhookEven
 /**
  * The route Crystal POSTs to. Crystal calls from the internet, so it needs a public HTTPS URL (see the README).
  * express.raw keeps the exact bytes: the signature covers the body as sent, not as re-serialized.
- * `onDelivery` sees every request, verified or not (the example's page lists them).
  */
-export function webhookRoutes(receiver: WebhookReceiver, onDelivery?: (delivery: WebhookDelivery) => void): express.Router {
+export function webhookRoutes(receiver: WebhookReceiver, db: Database): express.Router {
     const router = express.Router()
     router.post(WEBHOOK_PATH, express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
         const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
-        // trust proxy (server/index.ts) makes req.protocol and the host the public ones behind a tunnel or load balancer
-        const delivery = receiver.receive(body, req.headers, { method: req.method, url: `${req.protocol}://${req.get('host')}${req.originalUrl}` })
-        onDelivery?.(delivery)
-        if (!delivery.verified) {
-            console.warn(`Webhook rejected (${delivery.status}): ${delivery.error}`)
-        }
-        // `slow` and `redirect` are the example's test responses (WebhookReceiver.testResponse)
-        switch (delivery.response) {
-            case 'slow':
-                setTimeout(() => res.status(delivery.status).end(), SLOW_RESPONSE_MS)
-                return
-            case 'redirect':
-                res.redirect(delivery.status, '/')
-                return
-            default:
-                res.status(delivery.status).end()
-        }
+        const { status, event, error } = receiver.receive(body, req.headers)
+        if (error) console.warn(`Webhook rejected (${status}): ${error}`)
+
+        // Answer first: Crystal only waits a few seconds
+        res.status(status).end()
+        // Crystal has its 2xx already, so errors from here on are this app's to deal with, not Crystal's to retry
+        if (event) handleWebhookEvent(db, event).catch((e: unknown) => console.error('Handling a webhook failed:', e))
     })
     return router
 }

@@ -145,17 +145,21 @@ function parse(text: string): unknown {
     <p v-if="searched && results.length === 0 && !error" class="muted">No pools found in the linked account.</p>
     <ul v-if="results.length > 0" class="pools">
       <li v-for="pool in results" :key="pool.publicVesselId">
-        <button type="button" class="pool" :disabled="busy || props.linking" @click="emit('pick', pool)">
-          <span class="pool-name">
-            <span class="status-dot" :class="`status-${pool.waterStatus.color}`" aria-hidden="true" />
-            <strong>{{ pool.name }}</strong>
-            <span class="muted">{{ pool.type }}</span>
+        <!-- The whole row links; LINK only shows that it does (a button can't hold another button) -->
+        <button type="button" class="pool pool-pick" :disabled="busy || props.linking" @click="emit('pick', pool)">
+          <span class="pool-pick-info">
+            <span class="pool-name">
+              <span class="status-dot" :class="`status-${pool.waterStatus.color}`" aria-hidden="true" />
+              <strong>{{ pool.name }}</strong>
+              <span class="muted">{{ pool.type }}</span>
+            </span>
+            <span class="muted delivery-meta">
+              {{ pool.monitor ? `Monitor ${pool.monitor.monitorId}` : 'No monitor' }}
+              <template v-if="pool.status !== 'active'"> · {{ pool.status }}</template>
+              <template v-if="pool.externalId"> · already linked to {{ pool.externalName ?? pool.externalId }}</template>
+            </span>
           </span>
-          <span class="muted delivery-meta">
-            {{ pool.monitor ? `Monitor ${pool.monitor.monitorId}` : 'No monitor' }}
-            <template v-if="pool.status !== 'active'"> · {{ pool.status }}</template>
-            <template v-if="pool.externalId"> · already linked to {{ pool.externalName ?? pool.externalId }}</template>
-          </span>
+          <span class="pool-pick-action" aria-hidden="true">Link</span>
         </button>
       </li>
     </ul>

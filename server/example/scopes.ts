@@ -1,3 +1,4 @@
+import type express from 'express'
 import { requestedScopes } from '../crystal/scopes.js'
 
 /**
@@ -21,4 +22,9 @@ export const defaultScopeChoices: readonly string[] = requestedScopes
 export function parseScopeChoices(value: unknown): string[] {
     const asked = new Set(typeof value === 'string' ? value.split(/\s+/) : [])
     return scopeChoices.filter(s => asked.has(s.id)).map(s => s.id)
+}
+
+/** The scopes ticked on the page, sent to GET /api/crystal/connect as ?scope= (space-separated) */
+export function scopesFromQuery(req: express.Request): readonly string[] {
+    return req.query.scope === undefined ? defaultScopeChoices : parseScopeChoices(req.query.scope)
 }

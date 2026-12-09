@@ -1,7 +1,11 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { InvalidWebhookSecretError, parseWebhookSecrets, WebhookReceiver, type CrystalWebhookEvent } from '../server/crystal/webhooks.js'
+import express from 'express'
+import type { AddressInfo } from 'node:net'
+import { InvalidWebhookSecretError, WebhookReceiver } from '../server/crystal/webhooks.js'
+import { describeDelivery, webhookInspector } from '../server/example/webhookInspector.js'
 import { WebhookLog } from '../server/example/webhookLog.js'
+import { WEBHOOK_PATH } from '../server/crystal/webhookEvents.js'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 const newKey = () => `whsec_${randomBytes(32).toString('base64')}`
@@ -27,8 +31,7 @@ function request(keys: string[], options: { id?: string, timestamp?: number, bod
 }
 
 function receiver(secrets: string[]) {
-    const events: CrystalWebhookEvent[] = []
-    return { events, receiver: new WebhookReceiver(secrets, event => events.push(event), () => NOW) }
+    return new WebhookReceiver(secrets, () => NOW)
 }
 
 describe('WebhookReceiver', () => {
@@ -42,98 +45,152 @@ describe('WebhookReceiver', () => {
 
     it('verifies a signed event and hands it over once', () => {
         const key = newKey()
-        const { receiver: webhooks, events } = receiver([key])
         const { body, headers } = request([key])
 
-        const delivery = webhooks.receive(body, headers)
-
-        expect(delivery).toMatchObject({ verified: true, status: 200, type: 'vessel.status_changed', signatureCount: 1, verifiedWithKey: 1, duplicate: false })
-        expect(events).toEqual([{ type: 'vessel.status_changed', data: { externalId: 'pool-42' } }])
+        expect(receiver([key]).receive(body, headers)).toEqual({ status: 200, event: { type: 'vessel.status_changed', data: { externalId: 'pool-42' } } })
     })
 
-    it('answers a retry with 200 but doesn\'t handle it again', () => {
+    it('answers a retry with 200 but doesn\'t hand it over again', () => {
         const key = newKey()
-        const { receiver: webhooks, events } = receiver([key])
+        const webhooks = receiver([key])
 
-        webhooks.receive(request([key]).body, request([key]).headers)
-        const retry = webhooks.receive(request([key]).body, request([key]).headers)
+        expect(webhooks.receive(request([key]).body, request([key]).headers).event).toBeDefined()
+        expect(webhooks.receive(request([key]).body, request([key]).headers)).toEqual({ status: 200 })
+        expect(webhooks.hasHandled('msg_1')).toBe(true)
+    })
 
-        expect(retry).toMatchObject({ status: 200, duplicate: true })
-        expect(events).toHaveLength(1)
+    it('verify() doesn\'t mark the event handled', () => {
+        const key = newKey()
+        const webhooks = receiver([key])
+
+        expect(webhooks.verify(request([key]).body, request([key]).headers)).toMatchObject({ verified: true, webhookId: 'msg_1' })
+        expect(webhooks.hasHandled('msg_1')).toBe(false)
+        expect(webhooks.receive(request([key]).body, request([key]).headers).event).toBeDefined()
     })
 
     it('verifies while Crystal signs with an old and a new key', () => {
         const oldKey = newKey()
         const nextKey = newKey()
-        const { receiver: webhooks } = receiver([nextKey])
 
-        const delivery = webhooks.receive(request([nextKey, oldKey]).body, request([nextKey, oldKey]).headers)
-
-        expect(delivery).toMatchObject({ verified: true, signatureCount: 2 })
+        expect(receiver([nextKey]).verify(request([nextKey, oldKey]).body, request([nextKey, oldKey]).headers)).toMatchObject({ verified: true, verifiedWithKey: 1 })
     })
 
     it('verifies with any of your keys while you switch', () => {
         const oldKey = newKey()
         const nextKey = newKey()
-        const { receiver: webhooks } = receiver([oldKey, nextKey])
 
-        const delivery = webhooks.receive(request([nextKey]).body, request([nextKey]).headers)
-
-        expect(delivery).toMatchObject({ verified: true, verifiedWithKey: 2 })
+        expect(receiver([oldKey, nextKey]).verify(request([nextKey]).body, request([nextKey]).headers)).toMatchObject({ verified: true, verifiedWithKey: 2 })
     })
 
     it('rejects a wrong key, a changed body, and an old timestamp', () => {
         const key = newKey()
-        const { receiver: webhooks, events } = receiver([key])
+        const webhooks = receiver([key])
 
         const wrongKey = request([newKey()])
         const changed = request([key])
         const old = request([key], { timestamp: NOW / 1000 - 10 * 60 })
 
-        expect(webhooks.receive(wrongKey.body, wrongKey.headers)).toMatchObject({ verified: false, status: 401 })
-        expect(webhooks.receive(Buffer.from('{"type":"partner.revoked"}'), changed.headers)).toMatchObject({ verified: false, status: 401 })
-        expect(webhooks.receive(old.body, old.headers)).toMatchObject({ verified: false, status: 401, error: 'Message timestamp too old' })
-        expect(events).toEqual([])
+        expect(webhooks.receive(wrongKey.body, wrongKey.headers)).toEqual({ status: 401, error: expect.any(String) as string })
+        expect(webhooks.receive(Buffer.from('{"type":"partner.revoked"}'), changed.headers)).toEqual({ status: 401, error: expect.any(String) as string })
+        expect(webhooks.receive(old.body, old.headers)).toEqual({ status: 401, error: 'Message timestamp too old' })
     })
 
     it('rejects a request without the headers, and answers 503 without a key', () => {
         const key = newKey()
         const { body } = request([key])
 
-        expect(receiver([key]).receiver.receive(body, {})).toMatchObject({ verified: false, status: 400 })
-        expect(receiver([]).receiver.receive(body, request([key]).headers)).toMatchObject({ verified: false, status: 503 })
+        expect(receiver([key]).receive(body, {})).toMatchObject({ status: 400 })
+        expect(receiver([]).receive(body, request([key]).headers)).toMatchObject({ status: 503 })
     })
+})
 
-    it('answers with the test response without handling the event, so the retry is handled', () => {
-        const key = newKey()
-        const { receiver: webhooks, events } = receiver([key])
-
-        webhooks.testResponse = 'gone'
-        expect(webhooks.receive(request([key]).body, request([key]).headers)).toMatchObject({ verified: true, status: 410, response: 'gone' })
-        webhooks.testResponse = 'error'
-        expect(webhooks.receive(request([key]).body, request([key]).headers)).toMatchObject({ status: 500 })
-        expect(events).toEqual([])
-
-        webhooks.testResponse = 'ok'
-        expect(webhooks.receive(request([key]).body, request([key]).headers)).toMatchObject({ status: 200, duplicate: false })
-        expect(events).toHaveLength(1)
+describe('describeDelivery', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('keeps the request as received: method, URL, every header and the raw body', () => {
         const key = newKey()
-        const { receiver: webhooks } = receiver([key])
         const { body, headers } = request([key])
 
-        const delivery = webhooks.receive(body, { ...headers, 'Content-Type': 'application/json', 'x-forwarded-for': ['1.2.3.4', '5.6.7.8'] }, { method: 'POST', url: 'https://partner.example/api/webhooks/crystal' })
+        const delivery = describeDelivery(receiver([key]), body, { ...headers, 'x-forwarded-for': ['1.2.3.4', '5.6.7.8'] }, { method: 'POST', url: 'https://partner.example/api/webhooks/crystal' })
 
         expect(delivery.request).toEqual({
             method: 'POST',
             url: 'https://partner.example/api/webhooks/crystal',
-            headers: { ...headers, 'content-type': 'application/json', 'x-forwarded-for': '1.2.3.4, 5.6.7.8' },
+            headers: { ...headers, 'x-forwarded-for': '1.2.3.4, 5.6.7.8' },
             body: body.toString(),
         })
     })
 
+    it('says which key verified it, how many signatures came, and whether it\'s a duplicate', () => {
+        const oldKey = newKey()
+        const nextKey = newKey()
+        const webhooks = receiver([oldKey, nextKey])
+        const { body, headers } = request([nextKey, oldKey])
+        const describe = () => describeDelivery(webhooks, body, headers, { method: 'POST', url: '' })
+
+        expect(describe()).toMatchObject({ verified: true, status: 200, type: 'vessel.status_changed', signatureCount: 2, verifiedWithKey: 1, duplicate: false })
+        webhooks.receive(body, headers)
+        expect(describe()).toMatchObject({ duplicate: true })
+    })
+
+    it('describes a rejected request', () => {
+        const { body, headers } = request([newKey()])
+        expect(describeDelivery(receiver([newKey()]), body, headers, { method: 'POST', url: '' })).toMatchObject({ verified: false, status: 401, response: 'rejected' })
+    })
+})
+
+describe('webhookInspector', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    /** The inspector in front of a stand-in for the real route, which records what it handled */
+    async function serve(key: string) {
+        const webhooks = receiver([key])
+        const log = new WebhookLog()
+        const handled: unknown[] = []
+        const app = express()
+        app.use(webhookInspector(webhooks, log))
+        app.post(WEBHOOK_PATH, express.raw({ type: '*/*' }), (req, res) => {
+            const { status, event } = webhooks.receive(req.body as Buffer, req.headers)
+            if (event) handled.push(event)
+            res.status(status).end()
+        })
+        const server = app.listen(0)
+        await new Promise(resolve => server.once('listening', resolve))
+        const post = async () => {
+            const { body, headers } = request([key])
+            const response = await fetch(`http://localhost:${(server.address() as AddressInfo).port}${WEBHOOK_PATH}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body, redirect: 'manual' })
+            return response.status
+        }
+        return { log, handled, post, close: () => server.close() }
+    }
+
+    it('answers with the test response without handling the event, so the retry is handled', async () => {
+        const { log, handled, post, close } = await serve(newKey())
+        try {
+            log.testResponse = 'gone'
+            expect(await post()).toBe(410)
+            log.testResponse = 'error'
+            expect(await post()).toBe(500)
+            expect(handled).toEqual([])
+
+            log.testResponse = 'ok'
+            expect(await post()).toBe(200)
+            expect(handled).toHaveLength(1)
+            expect(log.deliveries.map(d => [d.status, d.response])).toEqual([[200, 'ok'], [500, 'error'], [410, 'gone']])
+        } finally {
+            close()
+        }
+    })
 })
 
 describe('WebhookLog', () => {
@@ -146,30 +203,35 @@ describe('WebhookLog', () => {
 
     it('keeps the newest deliveries first, and clearing it doesn\'t make a retry new', () => {
         const key = newKey()
-        const { receiver: webhooks, events } = receiver([key])
+        const webhooks = receiver([key])
         const log = new WebhookLog()
+        const deliver = (id: string) => {
+            const { body, headers } = request([key], { id })
+            log.add(describeDelivery(webhooks, body, headers, { method: 'POST', url: '' }))
+            webhooks.receive(body, headers)
+        }
 
-        log.add(webhooks.receive(request([key], { id: 'msg_a' }).body, request([key], { id: 'msg_a' }).headers))
-        log.add(webhooks.receive(request([key], { id: 'msg_b' }).body, request([key], { id: 'msg_b' }).headers))
+        deliver('msg_a')
+        deliver('msg_b')
         expect(log.deliveries.map(d => d.webhookId)).toEqual(['msg_b', 'msg_a'])
 
         log.clear()
         expect(log.deliveries).toEqual([])
-        expect(webhooks.receive(request([key], { id: 'msg_a' }).body, request([key], { id: 'msg_a' }).headers)).toMatchObject({ duplicate: true })
-        expect(events).toHaveLength(2)
+        const { body, headers } = request([key], { id: 'msg_a' })
+        expect(webhooks.receive(body, headers)).toEqual({ status: 200 })
     })
 })
 
 describe('WebhookReceiver key hints', () => {
     it('shows only the last 4 characters of each key', () => {
-        const webhooks = new WebhookReceiver(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD'], () => {})
+        const webhooks = new WebhookReceiver(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', 'whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD'])
         expect(webhooks.keyHints).toEqual(['LaSw', 'b7oD'])
     })
 })
 
 describe('WebhookReceiver.setSecrets', () => {
     it('replaces the keys, and keeps the old ones when a new one is invalid', () => {
-        const webhooks = new WebhookReceiver([], () => {})
+        const webhooks = new WebhookReceiver([])
         expect(webhooks.keyCount).toBe(0)
         webhooks.setSecrets(['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'])
         expect(webhooks.keyHints).toEqual(['LaSw'])
@@ -182,11 +244,3 @@ describe('WebhookReceiver.setSecrets', () => {
     })
 })
 
-describe('parseWebhookSecrets', () => {
-    it('reads one key or several separated by spaces or commas', () => {
-        expect(parseWebhookSecrets(undefined)).toEqual([])
-        expect(parseWebhookSecrets('')).toEqual([])
-        expect(parseWebhookSecrets('whsec_a')).toEqual(['whsec_a'])
-        expect(parseWebhookSecrets(' whsec_a, whsec_b  whsec_c ')).toEqual(['whsec_a', 'whsec_b', 'whsec_c'])
-    })
-})

@@ -1,18 +1,16 @@
 /** Types shared by the example's server and its Vue app. Types only: nothing here reaches the browser bundle. */
 
 import type { DatabaseKind, Pool } from './db/Database.js'
-import type { LinkInfo, PartnerReadings, PartnerVessel } from './crystal/types.js'
+import type { LinkingResult } from './crystal/linking.js'
+import type { ApiExchange } from './crystal/partnerApi.js'
+import type { LinkedAccount } from './crystal/types.js'
+import type { VesselLinkResponse, VesselStatusResponse } from './crystal/vesselLinks.js'
 
 export type { DatabaseKind, Pool, PoolLink } from './db/Database.js'
-
-/** GET /v1/oauth/link's account */
-export type LinkedAccount = LinkInfo['account']
+export type { ApiExchange, LinkedAccount }
 
 /** What happened on the last trip to Crystal, shown once by the app. */
-export type LastResult =
-    | { kind: 'connected' }
-    | { kind: 'denied' }
-    | { kind: 'error', message: string }
+export type LastResult = LinkingResult
 
 /** GET /api/status. Never includes tokens. */
 export type ConnectionStatus = {
@@ -20,18 +18,14 @@ export type ConnectionStatus = {
     account?: LinkedAccount
     scopes?: string[]
     lastResult?: LastResult
-    /** The client ID entered on the page. Missing until one is entered. */
-    clientId?: string
-    /** The last 4 characters of the client secret, never the whole secret */
-    clientSecretHint?: string
+    /** CRYSTAL_CLIENT_ID */
+    clientId: string
+    /** The last 4 characters of CRYSTAL_CLIENT_SECRET, never the whole secret */
+    clientSecretHint: string
     /** The redirect URI to register with Crystal for this client */
     redirectUri: string
-    /** The Partner API URL entered on the page. Missing until one is entered. */
-    apiUrl?: string
-    /** CRYSTAL_API_URL from .env, if set, to prefill the Partner API URL */
-    defaultApiUrl?: string
-    /** Whether the settings and sessions survive a restart: true with DATABASE=sqlite or postgres, false with memory */
-    settingsSaved: boolean
+    /** CRYSTAL_API_URL */
+    apiUrl: string
 }
 
 /**
@@ -65,7 +59,7 @@ export type WebhookDelivery = {
     error?: string
     /** How many v1 signatures came in webhook-signature: two while Crystal signs with an old and a new key */
     signatureCount: number
-    /** Which of your keys verified it: 1 is the first key entered */
+    /** Which of your keys verified it: 1 is the first key in CRYSTAL_WEBHOOK_SECRET */
     verifiedWithKey?: number
     /** Already handled: a retry of an event this example processed */
     duplicate: boolean
@@ -77,7 +71,7 @@ export type WebhookDelivery = {
 
 /** GET /api/webhooks */
 export type WebhookStatus = {
-    /** Whether a webhook signing key has been entered on the page */
+    /** Whether CRYSTAL_WEBHOOK_SECRET is set */
     configured: boolean
     keyCount: number
     /** The last 4 characters of each key, like Crystal's admin shows them, to check they match. Never the whole key. */
@@ -96,26 +90,6 @@ export type WebhookStatus = {
     deliveries: WebhookDelivery[]
 }
 
-/** One call to the Partner API, as sent and as answered. The access token is hidden. */
-export type ApiExchange = {
-    request: {
-        method: string
-        url: string
-        headers: Record<string, string>
-        body?: string
-    }
-    /** Missing when the request never got an answer (network error) */
-    response?: {
-        status: number
-        statusText: string
-        headers: Record<string, string>
-        /** As received. The page pretty-prints JSON. */
-        body: string
-        durationMs: number
-    }
-    error?: string
-}
-
 /** GET /api/pools */
 export type PoolsStatus = {
     /** Which Database implementation is in use (DATABASE in .env) */
@@ -125,18 +99,9 @@ export type PoolsStatus = {
     pools: Pool[]
 }
 
-/** Linking or unlinking a pool. `error` is Crystal's reason when it refused; the pool is then unchanged. */
-export type PoolResult = {
-    pool?: Pool
-    error?: string
-    exchanges: ApiExchange[]
-}
-
-/** GET /api/pools/:poolId/status: the Crystal pool and its latest readings (GET /v1/vessels/linked/:externalId) */
-export type PoolStatusResult = {
-    pool: Pool
-    vessel?: PartnerVessel
-    readings?: PartnerReadings
-    error?: string
-    exchanges: ApiExchange[]
-}
+/**
+ * The vessel-link routes' answers (server/crystal/vesselLinks.ts), with the Partner API calls they made added for the
+ * page to show (server/example/exchanges.ts)
+ */
+export type PoolResult = VesselLinkResponse & { exchanges: ApiExchange[] }
+export type PoolStatusResult = VesselStatusResponse & { exchanges: ApiExchange[] }

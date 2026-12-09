@@ -4,12 +4,11 @@ import type { ConnectionStatus, WebhookStatus } from '../server/api-types.js'
 import { defaultScopeChoices, scopeChoices } from '../server/example/scopes.js'
 import { connectUrl, disconnect, getStatus, getWebhooks, onLinkLost } from './api.js'
 import ApiDemo from './components/ApiDemo.vue'
-import ClientCredentials from './components/ClientCredentials.vue'
+import CrystalSettings from './components/CrystalSettings.vue'
 import CrystalRegistration from './components/CrystalRegistration.vue'
 import PoolsCard from './components/PoolsCard.vue'
 import ResultBanner from './components/ResultBanner.vue'
 import WebhookLog from './components/WebhookLog.vue'
-import WebhookSecret from './components/WebhookSecret.vue'
 
 const status = ref<ConnectionStatus>()
 const loadError = ref<string>()
@@ -38,10 +37,10 @@ async function loadWebhooks() {
 }
 
 /**
- * Once the Partner API, client and webhook secret are all set, the settings fold away behind the gear. They stay open
- * until then, since there's nothing else to do yet. Decided only once both have loaded, so they don't flash open.
+ * Once the webhook secret is set in .env, the settings fold away behind the gear. They stay open until then, to show
+ * what to set. Decided only once both have loaded, so they don't flash open.
  */
-const configured = computed(() => Boolean(status.value?.clientId) && webhooks.value?.configured === true)
+const configured = computed(() => webhooks.value?.configured === true)
 const settingsOpen = ref(false)
 const showSettings = computed(() => status.value !== undefined && webhooks.value !== undefined && (!configured.value || settingsOpen.value))
 const webhookUrl = computed(() => webhooks.value?.publicUrl ? webhooks.value.publicUrl + webhooks.value.path : undefined)
@@ -157,8 +156,7 @@ onUnmounted(() => {
       <div v-if="status && webhooks && showSettings" id="crystal-settings">
         <CrystalRegistration :status="status" :webhooks="webhooks" />
         <hr class="divider">
-        <ClientCredentials :status="status" @changed="load" />
-        <WebhookSecret :webhooks="webhooks" @changed="loadWebhooks" />
+        <CrystalSettings :status="status" :webhooks="webhooks" />
         <hr class="divider">
       </div>
       <template v-if="status?.connected">
@@ -172,7 +170,7 @@ onUnmounted(() => {
           Disconnect
         </button>
       </template>
-      <template v-else-if="status?.clientId">
+      <template v-else-if="status">
         <p class="muted">
           Link your Crystal account to see your pools' water status here. You'll log in to Crystal, pick the account to
           connect, and approve access.
@@ -214,7 +212,7 @@ onUnmounted(() => {
       </nav>
 
       <div v-show="tab === 'linking'" class="tab-panel" role="tabpanel">
-        <PoolsCard :connected="status?.connected ?? false" />
+        <PoolsCard :connected="status?.connected ?? false" :last-webhook-at="webhooks?.deliveries[0]?.receivedAt" />
       </div>
 
       <div v-show="tab === 'api-calls'" class="tab-panel" role="tabpanel">

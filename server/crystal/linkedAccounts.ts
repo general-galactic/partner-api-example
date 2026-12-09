@@ -1,9 +1,9 @@
 import type express from 'express'
-import type { ApiExchange, LinkedAccount } from '../api-types.js'
 import { RequestError } from '../http.js'
 import { CrystalApiError } from './errors.js'
 import { grantedScopes, type CrystalOAuth } from './oauth.js'
-import { PartnerApi } from './partnerApi.js'
+import { PartnerApi, type ApiExchange } from './partnerApi.js'
+import type { LinkedAccount } from './types.js'
 
 /**
  * A linked Crystal account: what exchangeCode() returned, kept so you can call the API for it later.
@@ -36,7 +36,8 @@ const ACCESS_TOKEN_MARGIN_MS = 60_000
 
 /** Partner API calls for the session's linked account, with an access token that's kept fresh */
 export class LinkedAccounts {
-    constructor(private readonly oauth: CrystalOAuth) {}
+    /** `onExchange`: sees each Partner API request and response, e.g. to log them. (This example's page shows them.) */
+    constructor(private readonly oauth: CrystalOAuth, private readonly onExchange?: (req: express.Request, exchange: ApiExchange) => void) {}
 
     /** The session's link. Throws RequestError 401 without one. */
     connection(req: express.Request): CrystalConnection {
@@ -53,10 +54,11 @@ export class LinkedAccounts {
      * Refreshes the access token first if it's about to expire. Crystal can also reject one before it expires (e.g.
      * its signing key changed): its `invalid_token` answer means "refresh and retry", so this does that once.
      * Throws RequestError 401 when there's no link or Crystal no longer accepts it, and CrystalApiError when Crystal
-     * refuses the call. `onExchange` sees each request and response (the example's page shows them).
+     * refuses the call.
      */
-    async withApi<T>(req: express.Request, use: (api: PartnerApi) => Promise<T>, onExchange?: (exchange: ApiExchange) => void): Promise<T> {
+    async withApi<T>(req: express.Request, use: (api: PartnerApi) => Promise<T>): Promise<T> {
         const connection = this.connection(req)
+        const onExchange = this.onExchange && ((exchange: ApiExchange) => this.onExchange!(req, exchange))
         const token = await this.accessToken(req, connection)
         try {
             return await use(new PartnerApi(connection.apiUrl, token, onExchange))
@@ -83,7 +85,7 @@ export class LinkedAccounts {
                 delete req.session.connection
                 throw new RequestError(401, `Crystal no longer accepts this link's refresh token (${e.message}). Link again.`)
             }
-            throw e
+        throw e
         }
         connection.accessToken = tokens.access_token
         connection.accessTokenExpiresAt = Date.now() + tokens.expires_in * 1000

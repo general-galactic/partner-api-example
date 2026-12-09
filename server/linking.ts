@@ -2,7 +2,7 @@ import express from 'express'
 import type { LastResult } from './api-types.js'
 import { CrystalApiError } from './crystal/errors.js'
 import type { CrystalConnection } from './crystal/linkedAccounts.js'
-import { checkState, startAuthorization, type CrystalOAuth, type PendingAuthorization } from './crystal/oauth.js'
+import { checkState, grantedScopes, startAuthorization, type CrystalOAuth, type PendingAuthorization } from './crystal/oauth.js'
 import { PartnerApi } from './crystal/partnerApi.js'
 import type { Database } from './db/Database.js'
 import { defaultScopeChoices, parseScopeChoices } from './example/scopes.js'
@@ -72,7 +72,7 @@ export function linkingRoutes(oauth: CrystalOAuth, db: Database): express.Router
                 accessToken: tokens.access_token,
                 accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
                 refreshToken: tokens.refresh_token,
-                scopes: tokens.scope,
+                scopes: grantedScopes(tokens),
             }
             // Step 4: find out which Crystal account was linked
             connection.account = (await new PartnerApi(connection.apiUrl, connection.accessToken).getLink()).account

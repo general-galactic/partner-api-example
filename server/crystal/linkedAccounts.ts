@@ -2,7 +2,7 @@ import type express from 'express'
 import type { ApiExchange, LinkedAccount } from '../api-types.js'
 import { RequestError } from '../http.js'
 import { CrystalApiError } from './errors.js'
-import type { CrystalOAuth } from './oauth.js'
+import { grantedScopes, type CrystalOAuth } from './oauth.js'
 import { PartnerApi } from './partnerApi.js'
 
 /**
@@ -88,7 +88,7 @@ export class LinkedAccounts {
         connection.accessToken = tokens.access_token
         connection.accessTokenExpiresAt = Date.now() + tokens.expires_in * 1000
         connection.refreshToken = tokens.refresh_token
-        connection.scopes = tokens.scope
+        connection.scopes = grantedScopes(tokens)
         req.session.connection = connection
         // Save the new refresh token before using the new access token: the old refresh token no longer works
         await new Promise<void>((resolve, reject) => req.session.save(error => error ? reject(error as Error) : resolve()))

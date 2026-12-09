@@ -454,8 +454,8 @@ export interface operations {
                         expires_in: number;
                         /** @description `bearer` */
                         token_type: string;
-                        /** @description The scopes the account owner granted */
-                        scope: string[];
+                        /** @description The scopes the account owner granted, space-separated (RFC 6749), e.g. `vessels:read actions:write` */
+                        scope: string;
                         /** @description Single use: every refresh returns a new one. Save it before using the new access token. */
                         refresh_token: string;
                         /** @description Seconds until the refresh token expires. Each refresh starts a new 90 days. */

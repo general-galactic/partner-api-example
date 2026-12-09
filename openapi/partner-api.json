@@ -537,11 +537,8 @@
                       "description": "`bearer`"
                     },
                     "scope": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "The scopes the account owner granted"
+                      "type": "string",
+                      "description": "The scopes the account owner granted, space-separated (RFC 6749), e.g. `vessels:read actions:write`"
                     },
                     "refresh_token": {
                       "type": "string",

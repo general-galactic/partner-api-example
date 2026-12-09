@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkState, CrystalOAuth, pendingAuthorizationLifetimeMs, startAuthorization } from '../server/crystal/oauth.js'
+import { checkState, CrystalOAuth, grantedScopes, pendingAuthorizationLifetimeMs, startAuthorization } from '../server/crystal/oauth.js'
+import type { TokenResponse } from '../server/crystal/types.js'
 
 describe('startAuthorization', () => {
     it('makes an unguessable state and a PKCE verifier whose S256 challenge matches', () => {
@@ -104,5 +105,13 @@ describe('CrystalOAuth', () => {
         const unset = new CrystalOAuth(() => { throw new Error('no settings') }, 'http://localhost/cb')
         expect(() => unset.authorizeUrl('s', 'c')).toThrow('no settings')
         await expect(unset.refresh('r')).rejects.toThrow('no settings')
+    })
+})
+
+describe('grantedScopes', () => {
+    it('splits the token response\'s space-separated scope', () => {
+        const tokens = { scope: 'vessels:read actions:write' } as TokenResponse
+        expect(grantedScopes(tokens)).toEqual(['vessels:read', 'actions:write'])
+        expect(grantedScopes({ scope: '' } as TokenResponse)).toEqual([])
     })
 })

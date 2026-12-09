@@ -65,6 +65,11 @@ export function checkState(pending: PendingAuthorization | undefined, returnedSt
 }
 
 /** Crystal's OAuth endpoints. Throws CrystalApiError when Crystal refuses. */
+/** The scopes in a token response. `scope` is space-separated, as in RFC 6749. */
+export function grantedScopes(tokens: TokenResponse): string[] {
+    return tokens.scope.split(' ').filter(Boolean)
+}
+
 export class CrystalOAuth {
     /**
      * `settings`: your Partner API URL, client ID and secret. A real integration reads them from its config and secret

@@ -629,7 +629,6 @@ export interface operations {
                         account: {
                             /** @description The Crystal account's name, as the owner entered it. Show it as is, e.g. "Connected to Joe's Pools". */
                             name: string;
-                            accountId: number;
                             /** @description Avatar color key, e.g. green */
                             color?: string;
                             /** @description Pools in the account */

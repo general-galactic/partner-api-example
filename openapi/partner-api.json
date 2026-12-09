@@ -792,16 +792,12 @@
                       "type": "object",
                       "required": [
                         "name",
-                        "accountId",
                         "vesselCount"
                       ],
                       "properties": {
                         "name": {
                           "type": "string",
                           "description": "The Crystal account's name, as the owner entered it. Show it as is, e.g. \"Connected to Joe's Pools\"."
-                        },
-                        "accountId": {
-                          "type": "integer"
                         },
                         "color": {
                           "type": "string",

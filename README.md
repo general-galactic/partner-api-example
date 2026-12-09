@@ -4,6 +4,8 @@ A small example partner app that links a [Crystal](https://crystalwatermonitor.c
 
 It's a Vue 3 app with a small Express server. The server matters: it holds your client secret, the PKCE verifier and state, and the tokens. None of them ever reach the browser.
 
+New to the Partner API? Start with the [developer docs](https://developer.crystalwatermonitor.com/partner-api/): the [quickstart](https://developer.crystalwatermonitor.com/partner-api/quickstart) says how to get your client ID and secret and gives the Partner API URL to enter, and the guides cover each step this example takes.
+
 ## Where's the code for…
 
 The Crystal integration itself, the part every partner writes, is in [`server/crystal/`](server/crystal/). [`server/linking.ts`](server/linking.ts) and [`server/pools.ts`](server/pools.ts) are this app's routes that use it. [`server/example/`](server/example/) is only for the example's page (settings typed into the page, the API calls tab, the webhook list), so a real integration has nothing like it.
@@ -54,8 +56,6 @@ npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
 Open http://localhost:5190. The **Crystal** card shows the redirect URI and webhook URL to enter for your app in Crystal. Enter the Partner API URL, your client ID and secret, and the webhook secret below them, then click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, the server saves them (and the webhook secret, and your session) in that database, so they survive a restart. With the default `memory`, enter them again after a restart. (A real integration loads them from its config and secret store at startup. The example takes them from the page so a hosted copy can be pointed at any Partner API and app. `CRYSTAL_API_URL` in `.env` prefills the URL.)
-
-If you work on Crystal itself: with crystal-api checked out next to this repo, `npm run oauth:test-partner -- setup --example` in `crystal-api/crystal-partner-api/server` registers this app with your local Partner API and prints its client ID and secret.
 
 | Script | |
 | --- | --- |

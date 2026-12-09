@@ -105,7 +105,7 @@ export class WebhookReceiver {
         }
 
         if (this.verifiers.length === 0) {
-            delivery.error = 'No webhook secret is set. Enter it on the Webhooks tab.'
+            delivery.error = 'No webhook secret is set. Enter it in the Crystal card.'
             delivery.status = 503
             return delivery
         }

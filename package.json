@@ -2,6 +2,7 @@
   "name": "partner-api-example",
   "version": "0.1.0",
   "description": "An example partner integration for the Crystal Partner API: link a Crystal account with OAuth 2.0 + PKCE, then call the API",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {

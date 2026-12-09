@@ -1,7 +1,7 @@
 /**
  * Partner API types, from its OpenAPI spec. Don't write these by hand:
  * - openapi/partner-api.json is the spec. `npm run api:spec` refreshes it from CRYSTAL_API_URL.
- * - server/generated/partner-api.ts is generated from it with `npm run api:types`. Don't edit it.
+ * - server/crystal/generated/partner-api.ts is generated from it with `npm run api:types`. Don't edit it.
  * This file only gives the generated types short names.
  */
 import type { components, operations, paths } from './generated/partner-api.js'

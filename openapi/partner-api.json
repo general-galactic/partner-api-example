@@ -3,7 +3,7 @@
   "info": {
     "title": "crystal-partner-api",
     "description": "",
-    "version": "1.0.0"
+    "version": "2026-12-04"
   },
   "components": {
     "securitySchemes": {
@@ -16,7 +16,7 @@
             "tokenUrl": "/v1/oauth/token",
             "refreshUrl": "/v1/oauth/token",
             "scopes": {
-              "vessels:read": "Read the linked account's pools: names, water status, readings and actions",
+              "vessels:read": "Read the linked account's name and its pools: names, water status, readings and actions",
               "actions:write": "Complete and snooze actions",
               "chemicals:write": "Read and change the chemicals set up for each pool",
               "water-reports:write": "Add water reports (test results) to pools"
@@ -343,10 +343,99 @@
         "title": "VesselVolumeUnitV1",
         "description": "From `x-preferred-units` `vesselVolume`",
         "type": "string"
+      },
+      "JsonWebKeyV1": {
+        "type": "object",
+        "required": [
+          "kty",
+          "crv",
+          "x",
+          "y",
+          "kid",
+          "alg",
+          "use"
+        ],
+        "properties": {
+          "kty": {
+            "enum": [
+              "EC"
+            ],
+            "description": "Key type",
+            "type": "string"
+          },
+          "crv": {
+            "enum": [
+              "P-384"
+            ],
+            "description": "Curve",
+            "type": "string"
+          },
+          "x": {
+            "type": "string",
+            "description": "The public key's x coordinate, base64url"
+          },
+          "y": {
+            "type": "string",
+            "description": "The public key's y coordinate, base64url"
+          },
+          "kid": {
+            "type": "string",
+            "description": "Key ID: matches the `kid` in an access token's header"
+          },
+          "alg": {
+            "enum": [
+              "ES384"
+            ],
+            "description": "The algorithm tokens signed with this key use",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "sig"
+            ],
+            "description": "Signatures",
+            "type": "string"
+          }
+        },
+        "title": "JsonWebKeyV1"
       }
     }
   },
   "paths": {
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "getJwksV1",
+        "summary": "Access token public keys (JWKS)",
+        "tags": [
+          "OAuth"
+        ],
+        "description": "The public keys access tokens are signed with (ES384), as a JSON Web Key Set. Pick the key whose `kid` matches the token header's. During a key rotation more than one key is listed; cache this for at most 10 minutes.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keys"
+                  ],
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/JsonWebKeyV1"
+                      }
+                    }
+                  },
+                  "title": "JsonWebKeySetV1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/oauth/authorize": {
       "get": {
         "operationId": "authorizeV1",
@@ -794,6 +883,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -920,6 +1022,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -1049,6 +1164,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -1183,6 +1311,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -1285,6 +1426,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -1359,6 +1513,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [
@@ -1480,6 +1647,19 @@
             "name": "x-preferred-units",
             "required": false,
             "description": "The units to return measurements in, as JSON. Every key is optional: a key you leave out (or the whole header) uses the account's own units. length: imperial | metric; weight: imperial | metric; volume: us | metric | au; vesselVolume: us | metric; waterTemperature: celsius | fahrenheit; airTemperature: celsius | fahrenheit; currency: usd; version: 1."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-12-04"
+              ],
+              "default": "2026-12-04"
+            },
+            "in": "header",
+            "name": "crystal-version",
+            "required": false,
+            "description": "The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header."
           }
         ],
         "security": [

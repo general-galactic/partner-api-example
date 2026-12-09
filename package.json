@@ -16,7 +16,7 @@
     "start": "NODE_ENV=production tsx --env-file-if-exists=.env server/index.ts",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "api:spec": "tsx --env-file-if-exists=.env scripts/fetch-api-spec.ts",
+    "api:spec": "tsx scripts/fetch-api-spec.ts",
     "api:types": "openapi-typescript openapi/partner-api.json -o server/crystal/generated/partner-api.ts"
   },
   "dependencies": {

@@ -63,7 +63,7 @@ Open http://localhost:5190. The **Crystal** card shows the redirect URI and webh
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | `vue-tsc` |
 | `npm run build` | Type check, then build the Vue app into `dist/` |
-| `npm run api:spec` | Save the Partner API's OpenAPI spec from `CRYSTAL_API_URL` to `openapi/partner-api.json` (needs a Partner API that serves `/documentation/json`) |
+| `npm run api:spec` | Save the OpenAPI spec of the Partner API version this example is written for to `openapi/partner-api.json`, from the developer docs. `-- --from <url or file>` takes it from somewhere else |
 | `npm run api:types` | Generate `server/crystal/generated/partner-api.ts` from the spec |
 
 ## Calling the API
@@ -96,9 +96,11 @@ Each one creates its table when the server starts. `npm test` runs the same test
 
 ### Partner API types
 
-The Partner API's types come from its OpenAPI spec, not from hand-written copies. [`openapi/partner-api.json`](openapi/partner-api.json) is the spec, and [`server/crystal/generated/partner-api.ts`](server/crystal/generated/partner-api.ts) is generated from it by [openapi-typescript](https://openapi-ts.dev) (`npm run api:types`). Don't edit the generated file. [`server/crystal/types.ts`](server/crystal/types.ts) gives the types short names, e.g. `PartnerVessel` and `TokenResponse`.
+The Partner API is [versioned by date](https://developer.crystalwatermonitor.com/partner-api/versioning). This example is written for one version, `CRYSTAL_API_VERSION` in [`server/crystal/version.ts`](server/crystal/version.ts), and `PartnerApi` sends it as the `Crystal-Version` header on every call. So Crystal answers in that version, whatever version your app is pinned to, and its answers match the types below. Webhooks come in your pinned version.
 
-The paths in [`server/example/apiCalls.ts`](server/example/apiCalls.ts) and the bodies in [`server/crystal/partnerApi.ts`](server/crystal/partnerApi.ts) are typed against the spec, so a path Crystal doesn't have fails `npm run typecheck`. When the Partner API changes, run `npm run api:spec`, then `npm run api:types`, then `npm run typecheck`.
+The Partner API's types come from that version's OpenAPI spec, not from hand-written copies. [`openapi/partner-api.json`](openapi/partner-api.json) is the spec, and [`server/crystal/generated/partner-api.ts`](server/crystal/generated/partner-api.ts) is generated from it by [openapi-typescript](https://openapi-ts.dev) (`npm run api:types`). Don't edit the generated file. [`server/crystal/types.ts`](server/crystal/types.ts) gives the types short names, e.g. `PartnerVessel` and `TokenResponse`.
+
+The paths in [`server/example/apiCalls.ts`](server/example/apiCalls.ts) and the bodies in [`server/crystal/partnerApi.ts`](server/crystal/partnerApi.ts) are typed against the spec, so a path Crystal doesn't have fails `npm run typecheck`. To pick up additions to your version, or to move to a newer version (read the [changelog](https://developer.crystalwatermonitor.com/partner-api/changelog) and change `CRYSTAL_API_VERSION` first), run `npm run api:spec`, then `npm run api:types`, then `npm run typecheck`.
 
 ## Webhooks
 

@@ -1,5 +1,6 @@
 import type { ApiExchange } from '../api-types.js'
 import { CrystalApiError, errorFromResponse } from './errors.js'
+import { CRYSTAL_API_VERSION } from './version.js'
 import type { LinkedVesselResult, LinkInfo, LinkVesselResult, OkBody, RequestBody, VesselQRSearchResult, VesselSearchResult } from './types.js'
 
 /**
@@ -68,6 +69,8 @@ export class PartnerApi {
             Accept: 'application/json',
             'Accept-Language': 'en-US',
             Authorization: `Bearer ${this.accessToken}`,
+            // The version this code and its types are written for (server/crystal/version.ts)
+            'Crystal-Version': CRYSTAL_API_VERSION,
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         }
         const bodyText = body === undefined ? undefined : JSON.stringify(body)

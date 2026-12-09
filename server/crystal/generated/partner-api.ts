@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/.well-known/jwks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access token public keys (JWKS)
+         * @description The public keys access tokens are signed with (ES384), as a JSON Web Key Set. Pick the key whose `kid` matches the token header's. During a key rotation more than one key is listed; cache this for at most 10 minutes.
+         */
+        get: operations["getJwksV1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/oauth/authorize": {
         parameters: {
             query?: never;
@@ -364,6 +384,35 @@ export interface components {
          * @enum {string}
          */
         VesselVolumeUnitV1: "usGallon" | "liter";
+        /** JsonWebKeyV1 */
+        JsonWebKeyV1: {
+            /**
+             * @description Key type
+             * @enum {string}
+             */
+            kty: "EC";
+            /**
+             * @description Curve
+             * @enum {string}
+             */
+            crv: "P-384";
+            /** @description The public key's x coordinate, base64url */
+            x: string;
+            /** @description The public key's y coordinate, base64url */
+            y: string;
+            /** @description Key ID: matches the `kid` in an access token's header */
+            kid: string;
+            /**
+             * @description The algorithm tokens signed with this key use
+             * @enum {string}
+             */
+            alg: "ES384";
+            /**
+             * @description Signatures
+             * @enum {string}
+             */
+            use: "sig";
+        };
     };
     responses: never;
     parameters: never;
@@ -373,6 +422,28 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getJwksV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        keys: components["schemas"]["JsonWebKeyV1"][];
+                    };
+                };
+            };
+        };
+    };
     authorizeV1: {
         parameters: {
             query: {
@@ -596,6 +667,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path?: never;
             cookie?: never;
@@ -667,6 +740,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path?: never;
             cookie?: never;
@@ -739,6 +814,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path: {
                 /** @description From the vessel search routes */
@@ -824,6 +901,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path: {
                 /** @description Your ID for the pool, as you linked it */
@@ -898,6 +977,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path: {
                 /** @description Your ID for the pool, as you linked it */
@@ -966,6 +1047,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path: {
                 /** @description Your ID for the pool, as you linked it */
@@ -1020,6 +1103,8 @@ export interface operations {
                  * @example {"length":"imperial","weight":"imperial","volume":"us","vesselVolume":"us","waterTemperature":"fahrenheit","airTemperature":"fahrenheit","currency":"usd","version":1}
                  */
                 "x-preferred-units"?: string;
+                /** @description The Partner API version to use for this request, instead of the one your app is pinned to. Use it to try a newer version before you move your pin. Every response says which version answered it, in its Crystal-Version header. */
+                "crystal-version"?: "2026-12-04";
             };
             path: {
                 /** @description Your ID for the pool, as you linked it */

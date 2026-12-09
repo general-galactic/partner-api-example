@@ -10,10 +10,10 @@
   },
   "scripts": {
     "dev": "concurrently -n server,web -c blue,green \"npm:dev:server\" \"npm:dev:web\"",
-    "dev:server": "tsx watch --env-file-if-exists=.env server/index.ts",
+    "dev:server": "tsx watch server/index.ts",
     "dev:web": "vite",
     "build": "vue-tsc --noEmit -p tsconfig.json && vite build",
-    "start": "NODE_ENV=production tsx --env-file-if-exists=.env server/index.ts",
+    "start": "NODE_ENV=production tsx server/index.ts",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "api:spec": "tsx scripts/fetch-api-spec.ts",

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import type { CrystalAppSettings } from './crystal/oauth.js'
 import { DATABASE_KINDS, type DatabaseConfig, type DatabaseKind } from './db/Database.js'
 
@@ -21,6 +22,19 @@ export type Config = {
      * running locally: on by default, off when NODE_ENV=production (npm start).
      */
     detectTunnel: boolean
+}
+
+/**
+ * Loads the env file into process.env: ENV_FILE if set (e.g. ENV_FILE=.env.staging npm run dev), otherwise .env if it
+ * exists. Variables already set in the environment win over the file.
+ */
+export function loadEnvFile(env: NodeJS.ProcessEnv = process.env): void {
+    const file = env.ENV_FILE || '.env'
+    if (!existsSync(file)) {
+        if (env.ENV_FILE) throw new Error(`ENV_FILE is ${file}, which doesn't exist`)
+        return
+    }
+    process.loadEnvFile(file)
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

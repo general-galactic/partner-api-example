@@ -55,6 +55,8 @@ cp .env.example .env   # then set CRYSTAL_API_URL, CRYSTAL_CLIENT_ID, CRYSTAL_CL
 npm run dev            # the app on http://localhost:5190, its server on 5191
 ```
 
+To use another env file, e.g. one for a second Crystal app, set `ENV_FILE`: `ENV_FILE=.env.staging npm run dev`. Variables already set in your shell win over the file.
+
 Open http://localhost:5190. The **Crystal** card shows the redirect URI and webhook URL to enter for your app in Crystal, and the Partner API, client ID and webhook key the server is using (only the secrets' last 4 characters). Click **Link Crystal account**. With `DATABASE=sqlite` or `postgres` in `.env`, your session (and so the linked account) survives a restart; with the default `memory`, link again after one.
 
 | Script | |

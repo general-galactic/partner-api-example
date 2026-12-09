@@ -1,6 +1,6 @@
 import express from 'express'
 import session from 'express-session'
-import { loadConfig, redirectUri } from './config.js'
+import { loadConfig, loadEnvFile, redirectUri } from './config.js'
 import { LinkedAccounts } from './crystal/linkedAccounts.js'
 import { linkingRoutes } from './crystal/linking.js'
 import { CrystalOAuth } from './crystal/oauth.js'
@@ -28,6 +28,7 @@ import { WebhookLog } from './example/webhookLog.js'
  * - server/db/: this app's database, standing in for yours.
  */
 
+loadEnvFile()
 const config = loadConfig()
 const db = await openDatabase(config.database)
 
